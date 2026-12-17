@@ -178,27 +178,83 @@ export function ConfirmDialog({
   );
 }
 
-
-export function PhotoPreviewModal({
-  visible, uri, title = 'Foto bukti pengiriman', caption, onClose,
+export function MessageDialog({
+  visible,
+  title,
+  message,
+  onClose,
+  buttonText = 'Mengerti',
+  tone = 'info',
+  testID,
 }: {
   visible: boolean;
-  uri: string | null;
+  title: string;
+  message: string;
+  onClose: () => void;
+  buttonText?: string;
+  tone?: 'success' | 'error' | 'info' | 'warning';
+  testID?: string;
+}) {
+  const theme = {
+    success: { accent: palette.success, soft: palette.successBg, icon: '✓' },
+    error: { accent: palette.danger, soft: palette.dangerBg, icon: '!' },
+    warning: { accent: palette.warning, soft: palette.warningBg, icon: '!' },
+    info: { accent: palette.info, soft: palette.infoBg, icon: 'i' },
+  }[tone];
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View className="flex-1 items-center justify-center bg-[#071B2B]/60 px-5" testID={testID}>
+        <View className="w-full max-w-[420px] rounded-[28px] border border-white/70 bg-white p-5" style={{ elevation: 18, shadowColor: '#071B2B', shadowOpacity: 0.22, shadowRadius: 22, shadowOffset: { width: 0, height: 10 } }}>
+          <View className="mb-4 h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: theme.soft }}>
+            <Text className="text-xl font-extrabold" style={{ color: theme.accent }}>{theme.icon}</Text>
+          </View>
+          <Text className="text-lg font-extrabold text-[#102A43]">{title}</Text>
+          <Text className="mt-2 text-sm leading-6 text-[#627D98]">{message}</Text>
+          <Pressable onPress={onClose} accessibilityRole="button" testID={testID ? `${testID}-close` : undefined} className="mt-6 items-center justify-center rounded-xl px-4 py-3" style={{ backgroundColor: theme.accent }}>
+            <Text className="text-sm font-bold text-white">{buttonText}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+
+
+export function PhotoPreviewModal({
+  visible, uri, uris, title = 'Foto bukti pengiriman', caption, onClose,
+}: {
+  visible: boolean;
+  uri?: string | null;
+  uris?: string[];
   title?: string;
   caption?: string;
   onClose: () => void;
 }) {
+  const images = uris?.length ? uris : uri ? [uri] : [];
+
   return (
-    <Modal visible={visible && !!uri} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible && images.length > 0} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View className="flex-1 bg-[#071B2B]/95 px-5 pb-8 pt-12">
         <View className="mb-4 flex-row items-center justify-between">
-          <Text className="flex-1 pr-3 text-base font-extrabold text-white">{title}</Text>
+          <View className="flex-1 pr-3">
+            <Text className="text-base font-extrabold text-white">{title}</Text>
+            {images.length > 1 ? <Text className="mt-1 text-xs text-white/65">{images.length} foto bukti pengiriman</Text> : null}
+          </View>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Tutup foto bukti" className="rounded-full bg-white/15 px-4 py-2">
             <Text className="text-sm font-bold text-white">Tutup ×</Text>
           </Pressable>
         </View>
-        {uri ? <Image source={{ uri }} resizeMode="contain" style={{ flex: 1, width: '100%' }} /> : null}
-        {caption ? <Text className="mt-4 text-center text-sm font-semibold text-white">{caption}</Text> : null}
+        <ScrollView contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
+          {images.map((imageUri, index) => (
+            <View key={`${imageUri}-${index}`} className="mb-4">
+              {images.length > 1 ? <Text className="mb-2 text-xs font-bold text-white/75">Foto {index + 1} dari {images.length}</Text> : null}
+              <Image source={{ uri: imageUri }} resizeMode="contain" style={{ width: '100%', height: 420 }} />
+            </View>
+          ))}
+        </ScrollView>
+        {caption ? <Text className="mt-2 text-center text-sm font-semibold text-white">{caption}</Text> : null}
       </View>
     </Modal>
   );

@@ -27,14 +27,15 @@ The application remains one Android-first Expo app with role-specific mobile int
 - Shipment detail with pickup and recipient addresses.
 - Ordered status progression: assigned → waiting pickup → picked up → in transit → arrived at destination city → out for delivery.
 - Required recipient name and photo for final delivery confirmation.
-- Camera/gallery selection through `expo-image-picker` without forcing the user to crop the image.
-- Customer, Admin, and Courier shipment detail views can open saved delivery-proof photos in a full-screen preview.
+- Camera/gallery selection through `expo-image-picker` without forcing the user to crop the image. Up to five proof photos are supported per shipment; the gallery can select multiple photos in one action and camera photos can be added one at a time.
+- Customer, Admin, and Courier shipment detail views can open all saved delivery-proof photos in a full-screen gallery preview.
 
 ### Shared
 - Role-aware local app state and reducer actions.
 - Status transition validation in the reducer.
 - Cancellation eligibility validation and pickup-slot capacity release.
 - Reusable NativeWind UI components, shared visual palette, testIDs on important controls, and global auto-dismissing popup notifications displayed above every route for create/update/delete operations.
+- Custom-styled app message and confirmation dialogs for validation errors, informational messages, logout, and destructive actions. OS-level camera/gallery permission prompts remain controlled by Android.
 
 ## Demo accounts
 
@@ -46,7 +47,7 @@ Any non-empty password can be used for local demo login. Passwords are not authe
 - Courier: `joko@kirimkita.com`
 - Courier: `agus@kirimkita.com`
 
-You can also use the role preview cards on the welcome screen.
+You can also use the role preview cards on the development welcome screen. Logging out currently returns to this role-preview screen; this is temporary during development. The final release is planned to remove the preview screen and send users to login after logout.
 
 ## Required dependency install on the Windows project
 

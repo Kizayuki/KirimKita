@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Modal, Pressable, Text, View } from 'react-native';
+import { BackHandler, Modal, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../../src/store/AppContext';
 import { Address, Shipment, ShipmentStatus } from '../../src/types';
 import {
   AppScreen, AppHeader, AppButton, Panel, StatCard, SectionTitle, Pill, BottomNav,
-  Field, ChoiceChips, Divider, PhotoPreviewModal, ConfirmDialog, formatRupiah, statusLabel, statusTone, palette,
+  Field, ChoiceChips, Divider, PhotoPreviewModal, ConfirmDialog, MessageDialog, formatRupiah, statusLabel, statusTone, palette,
 } from '../../src/components/ui';
 
 const tabs = [
@@ -24,6 +24,15 @@ export default function CustomerDashboard() {
   const [tab, setTab] = useState('home');
   const tabHistory = useRef<string[]>([]);
   const [confirmDialog, setConfirmDialog] = useState<{ title: string; message: string; confirmText: string; onConfirm: () => void; variant?: 'primary' | 'danger' } | null>(null);
+  const [messageDialog, setMessageDialog] = useState<{ title: string; message: string; buttonText?: string; tone?: 'success' | 'error' | 'info' | 'warning'; onClose?: () => void } | null>(null);
+  const showMessage = (title: string, message: string, options?: { buttonText?: string; tone?: 'success' | 'error' | 'info' | 'warning'; onClose?: () => void }) => {
+    setMessageDialog({ title, message, ...options });
+  };
+  const dismissMessage = () => {
+    const onClose = messageDialog?.onClose;
+    setMessageDialog(null);
+    onClose?.();
+  };
   const [logoutDialogVisible, setLogoutDialogVisible] = useState(false);
   const [trackingQuery, setTrackingQuery] = useState('');
   const navigateTab = (next: string) => { if (next !== tab) { tabHistory.current.push(tab); setTab(next); } };
@@ -41,7 +50,7 @@ export default function CustomerDashboard() {
   const [postal, setPostal] = useState('');
   const [fullAddress, setFullAddress] = useState('');
 
-  const [senderName, setSenderName] = useState(customer.name);
+  const [senderName, setSenderName] = useState('');
   const [senderPhone, setSenderPhone] = useState(customer.phone);
   const [originCity, setOriginCity] = useState(state.addresses.find(a => a.customerId === customer.id && a.isDefault)?.cityName || 'Jakarta');
   const [senderAddress, setSenderAddress] = useState(state.addresses.find(a => a.customerId === customer.id && a.isDefault)?.fullAddress || '');
@@ -81,13 +90,13 @@ export default function CustomerDashboard() {
   const createShipment = () => {
     const numeric = [Number(weight), Number(length), Number(width), Number(height)];
     if (!senderName.trim() || !senderPhone.trim() || !senderAddress.trim() || !senderPostal.trim() || !recipientName.trim() || !recipientPhone.trim() || !recipientAddress.trim() || !recipientPostal.trim() || !packageDescription.trim()) {
-      Alert.alert('Data belum lengkap', 'Lengkapi semua data pengirim, penerima, dan paket.'); return;
+      showMessage('Data belum lengkap', 'Lengkapi semua data pengirim, penerima, dan paket.'); return;
     }
-    if (numeric.some(v => !Number.isFinite(v) || v <= 0)) { Alert.alert('Berat/dimensi tidak valid', 'Berat dan semua dimensi harus lebih besar dari 0.'); return; }
-    if (originCity === destinationCity) { Alert.alert('Rute tidak valid', 'Kota asal dan tujuan harus berbeda.'); return; }
-    if (!pricing.tariff || pricing.total === null) { Alert.alert('Rute belum tersedia', 'Belum ada tarif aktif untuk kombinasi kota dan layanan ini. Pilih rute atau layanan lain.'); return; }
+    if (numeric.some(v => !Number.isFinite(v) || v <= 0)) { showMessage('Berat/dimensi tidak valid', 'Berat dan semua dimensi harus lebih besar dari 0.'); return; }
+    if (originCity === destinationCity) { showMessage('Rute tidak valid', 'Kota asal dan tujuan harus berbeda.'); return; }
+    if (!pricing.tariff || pricing.total === null) { showMessage('Rute belum tersedia', 'Belum ada tarif aktif untuk kombinasi kota dan layanan ini. Pilih rute atau layanan lain.'); return; }
     const slot = state.pickupSlots.find(s => s.id === slotId && s.isActive && s.currentBookings < s.capacity);
-    if (!slot) { Alert.alert('Jadwal tidak tersedia', 'Pilih slot penjemputan lain yang masih memiliki kapasitas.'); return; }
+    if (!slot) { showMessage('Jadwal tidak tersedia', 'Pilih slot penjemputan lain yang masih memiliki kapasitas.'); return; }
     const today = new Date();
     const tracking = `KK-${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}-${String(Date.now()).slice(-4)}`;
     const service = state.serviceTypes.find(s => s.id === serviceId)!;
@@ -107,7 +116,7 @@ export default function CustomerDashboard() {
   };
 
   const saveAddress = () => {
-    if (!addressLabel.trim() || !addressName.trim() || !addressPhone.trim() || !addressCity.trim() || !postal.trim() || !fullAddress.trim()) { Alert.alert('Data belum lengkap', 'Lengkapi seluruh data alamat.'); return; }
+    if (!addressLabel.trim() || !addressName.trim() || !addressPhone.trim() || !addressCity.trim() || !postal.trim() || !fullAddress.trim()) { showMessage('Data belum lengkap', 'Lengkapi seluruh data alamat.'); return; }
     const payload: Address = { id: editingAddress?.id || id('addr'), customerId: customer.id, label: addressLabel.trim(), recipientName: addressName.trim(), phone: addressPhone.trim(), cityName: addressCity.trim(), postalCode: postal.trim(), fullAddress: fullAddress.trim(), isDefault: editingAddress?.isDefault || false };
     dispatch({ type: editingAddress ? 'UPDATE_ADDRESS' : 'ADD_ADDRESS', payload });
     setModal(null); setEditingAddress(null); setPostal(''); setFullAddress(''); setAddressLabel('Rumah');
@@ -118,12 +127,12 @@ export default function CustomerDashboard() {
     setAddressCity(address?.cityName || 'Jakarta'); setPostal(address?.postalCode || ''); setFullAddress(address?.fullAddress || ''); setModal('address');
   };
   const submitCancel = () => {
-    if (!cancelId || !reason.trim()) { Alert.alert('Alasan diperlukan', 'Masukkan alasan pembatalan.'); return; }
+    if (!cancelId || !reason.trim()) { showMessage('Alasan diperlukan', 'Masukkan alasan pembatalan.'); return; }
     dispatch({ type: 'CANCEL_SHIPMENT', payload: { shipmentId: cancelId, reason: reason.trim(), updatedBy: customer.name } });
     setModal(null); setCancelId(null); setReason(''); setDetailId(null);
   };
   const submitDeletion = () => {
-    if (!deleteReason.trim()) { Alert.alert('Alasan diperlukan', 'Masukkan alasan penghapusan akun.'); return; }
+    if (!deleteReason.trim()) { showMessage('Alasan diperlukan', 'Masukkan alasan penghapusan akun.'); return; }
     dispatch({ type: 'CREATE_DELETION_REQUEST', payload: { id: id('del'), userId: customer.id, userName: customer.name, reason: deleteReason.trim(), status: 'PENDING', createdAt: new Date().toISOString() } });
     setModal(null); setDeleteReason('');
   };
@@ -132,7 +141,7 @@ export default function CustomerDashboard() {
     setLogoutDialogVisible(false);
     dispatch({ type: 'SET_CURRENT_USER', payload: null });
     dispatch({ type: 'SET_NOTIFICATION', payload: { message: 'Berhasil logout dari akun Customer.', type: 'success' } });
-    router.replace('/auth/login');
+    router.replace('/');
   };
   const askConfirmation = (title: string, message: string, onConfirm: () => void, confirmText = 'Ya, hapus', variant: 'primary' | 'danger' = 'danger') => {
     setConfirmDialog({ title, message, onConfirm, confirmText, variant });
@@ -140,6 +149,7 @@ export default function CustomerDashboard() {
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (messageDialog) { dismissMessage(); return true; }
       if (confirmDialog) { setConfirmDialog(null); return true; }
       if (logoutDialogVisible) { setLogoutDialogVisible(false); return true; }
       if (modal !== null) { setModal(null); return true; }
@@ -151,7 +161,7 @@ export default function CustomerDashboard() {
       return true;
     });
     return () => subscription.remove();
-  }, [confirmDialog, logoutDialogVisible, modal, proofPreviewVisible, detailId, tab]);
+  }, [messageDialog, confirmDialog, logoutDialogVisible, modal, proofPreviewVisible, detailId, tab]);
 
 
   const shipmentCard = (shipment: Shipment) => <Pressable key={shipment.id} onPress={() => setDetailId(shipment.id)} className="mb-3 rounded-2xl border border-[#E3EAF0] bg-white p-4"><View className="mb-2 flex-row items-center justify-between"><Text className="text-sm font-extrabold text-[#102A43]">{shipment.trackingNumber}</Text><Pill label={statusLabel(shipment.status)} tone={statusTone(shipment.status)} /></View><Text className="text-sm font-semibold text-[#334E68]">{shipment.originCity} → {shipment.destinationCity}</Text><Text className="mt-1 text-xs text-[#627D98]">{shipment.packageDescription} · {shipment.billedWeight} kg</Text><View className="mt-3 flex-row justify-between"><Text className="font-bold text-[#176B87]">{formatRupiah(shipment.totalCost)}</Text><Text className="text-xs font-bold text-[#176B87]">Detail →</Text></View></Pressable>;
@@ -160,7 +170,7 @@ export default function CustomerDashboard() {
     <AppHeader title="Detail pengiriman" subtitle={shipment.trackingNumber} onBack={() => setDetailId(null)} />
     <Panel><View className="mb-3 flex-row items-center justify-between"><Text className="text-base font-extrabold text-[#102A43]">{shipment.packageDescription}</Text><Pill label={statusLabel(shipment.status)} tone={statusTone(shipment.status)} /></View><Text className="text-xs text-[#627D98]">Rute pengiriman</Text><Text className="my-1 text-lg font-extrabold text-[#176B87]">{shipment.originCity} → {shipment.destinationCity}</Text><Text className="text-xs text-[#627D98]">Pengirim</Text><Text className="mb-3 text-sm font-semibold text-[#102A43]">{shipment.senderName} · {shipment.senderPhone}</Text><Text className="text-xs text-[#627D98]">Penerima</Text><Text className="text-sm font-semibold text-[#102A43]">{shipment.recipientName} · {shipment.recipientPhone}</Text><Text className="text-xs text-[#627D98]">{shipment.recipientAddress}, {shipment.recipientPostalCode}</Text><Divider /><View className="flex-row justify-between"><Text className="text-sm text-[#627D98]">Layanan</Text><Text className="font-semibold text-[#102A43]">{shipment.serviceName}</Text></View><View className="mt-2 flex-row justify-between"><Text className="text-sm text-[#627D98]">Berat tagihan</Text><Text className="font-semibold text-[#102A43]">{shipment.billedWeight} kg</Text></View><View className="mt-2 flex-row justify-between"><Text className="text-sm text-[#627D98]">Biaya</Text><Text className="font-extrabold text-[#176B87]">{formatRupiah(shipment.totalCost)}</Text></View><View className="mt-2 flex-row justify-between"><Text className="text-sm text-[#627D98]">Jadwal pickup</Text><Text className="font-semibold text-[#102A43]">{shipment.pickupDate}</Text></View></Panel>
     <Panel><SectionTitle title="Perjalanan paket" />{shipment.history.map((h, index) => <View key={h.id} className="mb-3 flex-row"><View className="mr-3 items-center"><View className="h-3 w-3 rounded-full" style={{ backgroundColor: index === 0 ? palette.primary : palette.accent }} />{index < shipment.history.length - 1 ? <View className="mt-1 h-8 w-px bg-[#D9E2EC]" /> : null}</View><View className="flex-1"><Text className="text-sm font-bold text-[#102A43]">{statusLabel(h.status)}</Text><Text className="mt-0.5 text-xs text-[#627D98]">{h.note}</Text><Text className="mt-1 text-[10px] text-[#829AB1]">{new Date(h.timestamp).toLocaleString('id-ID')}</Text></View></View>)}</Panel>
-    {shipment.proof ? <Panel><SectionTitle title="Bukti paket diterima" /><Text className="text-sm font-bold text-[#102A43]">Diterima oleh {shipment.proof.recipientName}</Text>{shipment.proof.notes ? <Text className="mt-1 text-xs text-[#627D98]">{shipment.proof.notes}</Text> : null}<Text className="mt-1 text-[10px] text-[#829AB1]">{new Date(shipment.proof.timestamp).toLocaleString('id-ID')}</Text>{shipment.proof.photoUri ? <AppButton title="Lihat foto bukti pengiriman" variant="secondary" onPress={() => setProofPreviewVisible(true)} testID="customer-view-delivery-proof" /> : <Text className="mt-2 text-xs text-[#627D98]">Foto bukti tidak tersedia.</Text>}</Panel> : null}
+    {shipment.proof ? <Panel><SectionTitle title="Bukti paket diterima" /><Text className="text-sm font-bold text-[#102A43]">Diterima oleh {shipment.proof.recipientName}</Text>{shipment.proof.notes ? <Text className="mt-1 text-xs text-[#627D98]">{shipment.proof.notes}</Text> : null}<Text className="mt-1 text-[10px] text-[#829AB1]">{new Date(shipment.proof.timestamp).toLocaleString('id-ID')}</Text>{(shipment.proof.photoUris?.length || shipment.proof.photoUri) ? <AppButton title={`Lihat ${shipment.proof.photoUris?.length || 1} foto bukti pengiriman`} variant="secondary" onPress={() => setProofPreviewVisible(true)} testID="customer-view-delivery-proof" /> : <Text className="mt-2 text-xs text-[#627D98]">Foto bukti tidak tersedia.</Text>}</Panel> : null}
     {['MENUNGGU_KONFIRMASI', 'DIKONFIRMASI', 'KURIR_DITUGASKAN', 'MENUNGGU_PICKUP'].includes(shipment.status) ? <Panel><Text className="mb-3 text-xs text-[#627D98]">Pesanan masih dapat dibatalkan sebelum paket dijemput. Setelah pickup, hubungi Admin.</Text><AppButton title="Ajukan pembatalan" variant="danger" onPress={() => { setCancelId(shipment.id); setModal('cancel'); }} /></Panel> : null}
   </>;
 
@@ -177,7 +187,7 @@ export default function CustomerDashboard() {
       </> : null}
       {tab === 'create' ? <>
         <AppHeader title="Buat pengiriman" subtitle="Isi data paket, hitung biaya, dan pilih jadwal penjemputan." />
-        <Panel><SectionTitle title="1. Data pengirim" /><Field label="Nama pengirim" value={senderName} onChangeText={setSenderName} testID="shipment-sender-name" /><Field label="Nomor telepon" value={senderPhone} onChangeText={setSenderPhone} keyboardType="phone-pad" testID="shipment-sender-phone" /><ChoiceChips label="Kota asal" value={originCity} onChange={setOriginCity} options={state.cities.filter(c => c.isActive).map(c => ({ label: c.name, value: c.name }))} /><Field label="Alamat penjemputan" value={senderAddress} onChangeText={setSenderAddress} multiline /><Field label="Kode pos" value={senderPostal} onChangeText={setSenderPostal} keyboardType="numeric" /></Panel>
+        <Panel><SectionTitle title="1. Data pengirim" /><Field label="Nama pengirim" value={senderName} onChangeText={setSenderName} placeholder="Contoh: Budi Santoso" testID="shipment-sender-name" /><Field label="Nomor telepon" value={senderPhone} onChangeText={setSenderPhone} keyboardType="phone-pad" testID="shipment-sender-phone" /><ChoiceChips label="Kota asal" value={originCity} onChange={setOriginCity} options={state.cities.filter(c => c.isActive).map(c => ({ label: c.name, value: c.name }))} /><Field label="Alamat penjemputan" value={senderAddress} onChangeText={setSenderAddress} multiline /><Field label="Kode pos" value={senderPostal} onChangeText={setSenderPostal} keyboardType="numeric" /></Panel>
         <Panel><SectionTitle title="2. Data penerima" /><Field label="Nama penerima" value={recipientName} onChangeText={setRecipientName} testID="shipment-recipient-name" /><Field label="Nomor telepon" value={recipientPhone} onChangeText={setRecipientPhone} keyboardType="phone-pad" testID="shipment-recipient-phone" /><ChoiceChips label="Kota tujuan" value={destinationCity} onChange={setDestinationCity} options={state.cities.filter(c => c.isActive && c.name !== originCity).map(c => ({ label: c.name, value: c.name }))} /><Field label="Alamat lengkap penerima" value={recipientAddress} onChangeText={setRecipientAddress} multiline /><Field label="Kode pos tujuan" value={recipientPostal} onChangeText={setRecipientPostal} keyboardType="numeric" /></Panel>
         <Panel><SectionTitle title="3. Detail paket" /><Field label="Isi/deskripsi paket" value={packageDescription} onChangeText={setPackageDescription} testID="shipment-description" /><Field label="Berat aktual" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" suffix="kg" testID="shipment-weight" /><View className="flex-row gap-2"><View className="flex-1"><Field label="Panjang" value={length} onChangeText={setLength} keyboardType="decimal-pad" suffix="cm" /></View><View className="flex-1"><Field label="Lebar" value={width} onChangeText={setWidth} keyboardType="decimal-pad" suffix="cm" /></View><View className="flex-1"><Field label="Tinggi" value={height} onChangeText={setHeight} keyboardType="decimal-pad" suffix="cm" /></View></View><ChoiceChips label="Jenis layanan" value={serviceId} onChange={setServiceId} options={state.serviceTypes.filter(s => s.isActive).map(s => ({ label: s.name, value: s.id }))} /><View className="rounded-xl bg-[#EAF3F6] p-3"><Text className="text-xs text-[#176B87]">Berat volumetrik: {pricing.volume.toFixed(2)} kg</Text><Text className="mt-1 text-xs text-[#176B87]">Berat yang ditagihkan: {pricing.billed.toFixed(2)} kg</Text><Text className="mt-2 text-sm font-extrabold text-[#12566D]">{pricing.total === null ? 'Tarif tidak tersedia untuk rute/layanan ini' : formatRupiah(pricing.total)}</Text>{pricing.tariff ? <Text className="mt-1 text-[10px] text-[#176B87]">Perhitungan menggunakan tarif {formatRupiah(pricing.tariff.tariffPerKg)}/kg dan minimum {pricing.tariff.minWeightKg} kg.</Text> : null}</View></Panel>
         <Panel><SectionTitle title="4. Jadwal penjemputan" />{state.pickupSlots.filter(s => s.isActive && s.currentBookings < s.capacity).map(slot => <Pressable key={slot.id} onPress={() => setSlotId(slot.id)} className="mb-2 flex-row items-center justify-between rounded-xl border p-3" style={{ borderColor: slotId === slot.id ? palette.primary : palette.border, backgroundColor: slotId === slot.id ? '#EAF3F6' : '#FFFFFF' }}><View><Text className="text-sm font-bold text-[#102A43]">{slot.date}</Text><Text className="mt-1 text-xs text-[#627D98]">{slot.startTime} – {slot.endTime} · Sisa {slot.capacity - slot.currentBookings} slot</Text></View><Text className="font-bold text-[#176B87]">{slotId === slot.id ? 'Dipilih ✓' : 'Pilih'}</Text></Pressable>)}{state.pickupSlots.filter(s => s.isActive && s.currentBookings < s.capacity).length === 0 ? <Text className="text-xs text-[#C43D4B]">Tidak ada slot tersedia.</Text> : null}</Panel>
@@ -185,7 +195,7 @@ export default function CustomerDashboard() {
       </> : null}
       {tab === 'track' ? detail ? renderDetail(detail) : <>
         <AppHeader title="Lacak paket" subtitle="Masukkan nomor resi untuk melihat perjalanan paket." />
-        <Panel><Field label="Nomor resi" value={trackingQuery} onChangeText={setTrackingQuery} placeholder="Contoh: KK-20261220-0001" testID="tracking-number-input" /><AppButton title="Cari pengiriman" onPress={() => { const found = myShipments.find(s => s.trackingNumber.toLowerCase() === trackingQuery.trim().toLowerCase()); if (found) setDetailId(found.id); else Alert.alert('Resi tidak ditemukan', 'Pastikan nomor resi benar dan merupakan pesanan milik akun ini.'); }} testID="tracking-search-button" /></Panel>
+        <Panel><Field label="Nomor resi" value={trackingQuery} onChangeText={setTrackingQuery} placeholder="Contoh: KK-20261220-0001" testID="tracking-number-input" /><AppButton title="Cari pengiriman" onPress={() => { const found = myShipments.find(s => s.trackingNumber.toLowerCase() === trackingQuery.trim().toLowerCase()); if (found) setDetailId(found.id); else showMessage('Resi tidak ditemukan', 'Pastikan nomor resi benar dan merupakan pesanan milik akun ini.'); }} testID="tracking-search-button" /></Panel>
         <SectionTitle title="Resi terbaru" />{myShipments.slice(0, 4).map(s => <Pressable key={s.id} onPress={() => { setTrackingQuery(s.trackingNumber); setDetailId(s.id); }} className="mb-2 rounded-xl border border-[#E3EAF0] bg-white p-3"><Text className="font-bold text-[#102A43]">{s.trackingNumber}</Text><Text className="mt-1 text-xs text-[#627D98]">{s.originCity} → {s.destinationCity} · {statusLabel(s.status)}</Text></Pressable>)}
       </> : null}
       {tab === 'history' ? <>
@@ -208,8 +218,9 @@ export default function CustomerDashboard() {
       {modal === 'cancel' ? <><Text className="mb-3 text-xs leading-5 text-[#627D98]">Pembatalan hanya dapat dilakukan sebelum paket dijemput. Setelah paket dijemput, hubungi Admin.</Text><Field label="Alasan pembatalan" value={reason} onChangeText={setReason} multiline /><AppButton title="Kirim pembatalan" variant="danger" onPress={submitCancel} /></> : null}
       {modal === 'delete' ? <><Text className="mb-3 text-xs leading-5 text-[#627D98]">Permintaan akan dikirim kepada Admin untuk ditinjau.</Text><Field label="Alasan penghapusan" value={deleteReason} onChangeText={setDeleteReason} multiline /><AppButton title="Kirim permintaan" variant="danger" onPress={submitDeletion} /></> : null}
     </View></View></Modal>
-    <PhotoPreviewModal visible={proofPreviewVisible} uri={detail?.proof?.photoUri || null} caption={detail?.proof ? `Diterima oleh ${detail.proof.recipientName}` : undefined} onClose={() => setProofPreviewVisible(false)} />
+    <PhotoPreviewModal visible={proofPreviewVisible} uri={detail?.proof?.photoUri || null} uris={detail?.proof?.photoUris} caption={detail?.proof ? `Diterima oleh ${detail.proof.recipientName}` : undefined} onClose={() => setProofPreviewVisible(false)} />
     <ConfirmDialog visible={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} confirmText={confirmDialog?.confirmText} variant={confirmDialog?.variant} onCancel={() => setConfirmDialog(null)} onConfirm={() => { const action = confirmDialog?.onConfirm; setConfirmDialog(null); action?.(); }} testID="customer-confirm-dialog" />
-    <ConfirmDialog visible={logoutDialogVisible} title="Keluar dari akun?" message="Kamu akan keluar dari sesi Customer dan kembali ke halaman login." confirmText="Ya, logout" variant="danger" onCancel={() => setLogoutDialogVisible(false)} onConfirm={confirmLogout} testID="customer-logout-confirm" />
+    <ConfirmDialog visible={logoutDialogVisible} title="Keluar dari akun?" message="Kamu akan keluar dari sesi Customer dan kembali ke halaman preview peran." confirmText="Ya, logout" variant="danger" onCancel={() => setLogoutDialogVisible(false)} onConfirm={confirmLogout} testID="customer-logout-confirm" />
+    <MessageDialog visible={!!messageDialog} title={messageDialog?.title || ''} message={messageDialog?.message || ''} buttonText={messageDialog?.buttonText} tone={messageDialog?.tone || 'error'} onClose={dismissMessage} testID='customer-message-dialog' />
   </View>;
 }

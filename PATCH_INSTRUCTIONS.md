@@ -1,14 +1,14 @@
-# KirimKita – Back Navigation, Logout, Confirmation & Courier Assignment Fixes
+# KirimKita – Dialog, Halaman Preview, Multi Foto Bukti, dan Form Kurir
 
-Tanggal: 16 Desember 2026
+Tanggal: 17 Desember 2026
 
 ## Cara menerapkan
 
-1. Buat salinan cadangan folder proyek `C:\Users\User\Documents\KirimKita`.
-2. Ekstrak isi ZIP ini langsung ke root folder proyek tersebut.
-3. Pilih **Replace** ketika Windows meminta konfirmasi penggantian file.
-4. Tidak ada dependensi baru dan tidak perlu menjalankan `npm install` untuk patch ini.
-5. Jalankan dari PowerShell:
+1. Buat salinan cadangan folder proyek KirimKita.
+2. Ekstrak isi ZIP patch ini langsung ke root proyek, yaitu folder yang berisi `package.json`.
+3. Pilih **Replace** jika diminta mengganti file.
+4. Patch ini tidak menambahkan dependensi baru dan tidak mengubah `package.json` atau `package-lock.json`.
+5. Jalankan pemeriksaan di PowerShell:
 
    ```powershell
    cd C:\Users\User\Documents\KirimKita
@@ -17,21 +17,17 @@ Tanggal: 16 Desember 2026
    npx expo start --clear
    ```
 
-## File yang diperbarui
+## Perubahan
 
-- `app/index.tsx`: pemberitahuan berhasil masuk pada pilihan preview role.
-- `app/auth/login.tsx`: notifikasi berhasil login.
-- `app/customer/dashboard.tsx`: tombol Back Android mengikuti riwayat tab/detail, konfirmasi logout, logout menuju `/auth/login`, dialog hapus alamat modern.
-- `app/admin/dashboard.tsx`: tombol Back Android mengikuti riwayat tab/detail, konfirmasi logout dan penugasan kurir, pilihan kurir yang sudah ditugaskan dikunci, dialog hapus data modern.
-- `app/courier/dashboard.tsx`: tombol Back Android mengikuti riwayat tab/detail, konfirmasi logout, fitur membatalkan tugas yang baru ditugaskan.
-- `src/store/AppContext.tsx`: validasi penguncian penugasan dan aksi `CANCEL_COURIER_ASSIGNMENT`.
-- `src/components/ui.tsx`: komponen `ConfirmDialog` modern dan reusable.
-- `src/components/feedback/ConfirmationDialog.tsx`: kompatibilitas komponen konfirmasi lama dengan desain baru.
+- Semua pesan aplikasi yang sebelumnya menggunakan `Alert.alert` diganti dengan `MessageDialog` kustom. `ConfirmDialog` tetap menggunakan modal kustom. Dialog izin kamera/galeri yang ditampilkan Android tetap dikelola oleh sistem operasi.
+- Logout dari Customer, Admin, dan Kurir sekarang kembali ke halaman awal preview role (`/`). Ini adalah perilaku sementara selama pengembangan; belum menghapus halaman preview.
+- Kurir dapat memilih beberapa foto sekaligus dari galeri atau mengambil foto satu per satu melalui kamera. Maksimal 5 foto per pengiriman. Foto terpilih dapat dihapus sebelum disimpan.
+- Bukti pengiriman menyimpan `photoUris` (array) dan tetap mempertahankan `photoUri` pertama untuk kompatibilitas dengan data mock lama.
+- Customer, Admin, dan Kurir dapat melihat seluruh foto bukti dari detail pengiriman.
+- Nama pengirim tidak lagi terisi otomatis dengan nama Customer. `Contoh: Budi Santoso` hanya menjadi placeholder yang hilang ketika pengguna mulai mengetik.
+- Tombol **Tambah akun kurir** selalu mereset form serta state edit agar data kurir sebelumnya tidak terbawa.
+- README dan handoff implementasi diperbarui dalam bahasa Indonesia.
 
-## Aturan pembatalan penugasan kurir
+## Catatan
 
-Admin hanya dapat memilih kurir untuk pesanan berstatus `DIKONFIRMASI` yang belum memiliki kurir. Setelah dipilih dan dikonfirmasi, Admin tidak dapat mengganti kurir. Kurir yang ditugaskan dapat membatalkan tugas hanya sebelum paket dijemput (status `KURIR_DITUGASKAN` atau `MENUNGGU_PICKUP`). Jika dibatalkan, pesanan kembali ke `DIKONFIRMASI`, data kurir ditugaskan dikosongkan, riwayat mencatat pembatalan, dan Admin dapat memilih kurir baru. Setelah paket dijemput, pembatalan melalui fitur ini tidak tersedia.
-
-## Verifikasi
-
-Pemeriksaan parser TypeScript 5.8.3 pada 24 file TS/TSX: tidak ditemukan syntax error. Import relatif diperiksa: tidak ditemukan target yang hilang. `node_modules` tidak tersedia pada lingkungan pembuatan patch, sehingga type-check penuh, Expo Doctor, dan Android runtime perlu dijalankan di komputer proyek.
+Data dan URI foto tetap berada pada state lokal/memori aplikasi. Foto tidak diunggah ke cloud dan data dapat kembali ke mock awal saat aplikasi dimuat ulang. Halaman preview role tetap dipertahankan untuk pengujian selama tahap pengembangan.

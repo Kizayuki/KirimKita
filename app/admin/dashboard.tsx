@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { BackHandler, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../../src/store/AppContext';
 import { City, CourierProfile, ServiceType, Tariff, Shipment } from '../../src/types';
 import {
   AppScreen, AppHeader, AppButton, Panel, StatCard, SectionTitle, Pill, BottomNav,
-  Field, ChoiceChips, Divider, PhotoPreviewModal, ConfirmDialog, formatRupiah, statusLabel, statusTone, palette,
+  Field, ChoiceChips, Divider, PhotoPreviewModal, ConfirmDialog, MessageDialog, formatRupiah, statusLabel, statusTone, palette,
 } from '../../src/components/ui';
 
 const tabs = [
@@ -23,6 +23,15 @@ export default function AdminDashboard() {
   const [tab, setTab] = useState('home');
   const tabHistory = useRef<string[]>([]);
   const [confirmDialog, setConfirmDialog] = useState<{ title: string; message: string; confirmText: string; onConfirm: () => void; variant?: 'primary' | 'danger' } | null>(null);
+  const [messageDialog, setMessageDialog] = useState<{ title: string; message: string; buttonText?: string; tone?: 'success' | 'error' | 'info' | 'warning'; onClose?: () => void } | null>(null);
+  const showMessage = (title: string, message: string, options?: { buttonText?: string; tone?: 'success' | 'error' | 'info' | 'warning'; onClose?: () => void }) => {
+    setMessageDialog({ title, message, ...options });
+  };
+  const dismissMessage = () => {
+    const onClose = messageDialog?.onClose;
+    setMessageDialog(null);
+    onClose?.();
+  };
   const [logoutDialogVisible, setLogoutDialogVisible] = useState(false);
   const [filter, setFilter] = useState('ALL');
   const navigateTab = (next: string) => { if (next !== tab) { tabHistory.current.push(tab); setTab(next); } };
@@ -64,7 +73,7 @@ export default function AdminDashboard() {
   }), [orders, filter]);
 
   const addCity = () => {
-    if (!cityName.trim() || !province.trim()) { Alert.alert('Data belum lengkap', 'Isi nama kota dan provinsi.'); return; }
+    if (!cityName.trim() || !province.trim()) { showMessage('Data belum lengkap', 'Isi nama kota dan provinsi.'); return; }
     const payload: City = { id: editingCity?.id || id('city'), name: cityName.trim(), province: province.trim(), isActive: editingCity?.isActive ?? true };
     dispatch({ type: editingCity ? 'UPDATE_CITY' : 'ADD_CITY', payload });
     setCityName(''); setProvince(''); setEditingCity(null); setModal(null);
@@ -72,20 +81,39 @@ export default function AdminDashboard() {
   const addTariff = () => {
     const numericRate = Number(rate), numericMin = Number(minWeight);
     if (!originId || !destinationId || originId === destinationId || !serviceId || numericRate <= 0 || numericMin <= 0) {
-      Alert.alert('Periksa tarif', 'Pilih kota berbeda, layanan, dan masukkan tarif serta berat minimum yang valid.'); return;
+      showMessage('Periksa tarif', 'Pilih kota berbeda, layanan, dan masukkan tarif serta berat minimum yang valid.'); return;
     }
     const payload: Tariff = { id: editingTariff?.id || id('tar'), originCityId: originId, destinationCityId: destinationId, serviceTypeId: serviceId, tariffPerKg: numericRate, minWeightKg: numericMin, volumetricDivisor: editingTariff?.volumetricDivisor || 6000, isActive: editingTariff?.isActive ?? true };
     dispatch({ type: editingTariff ? 'UPDATE_TARIFF' : 'ADD_TARIFF', payload });
     setEditingTariff(null); setModal(null);
   };
   const addService = () => {
-    if (!serviceName.trim() || !serviceDescription.trim() || !serviceDays.trim()) { Alert.alert('Data belum lengkap', 'Lengkapi nama, deskripsi, dan estimasi layanan.'); return; }
+    if (!serviceName.trim() || !serviceDescription.trim() || !serviceDays.trim()) { showMessage('Data belum lengkap', 'Lengkapi nama, deskripsi, dan estimasi layanan.'); return; }
     const payload: ServiceType = { id: editingService?.id || id('srv'), name: serviceName.trim(), description: serviceDescription.trim(), estimatedDays: serviceDays.trim(), isActive: editingService?.isActive ?? true };
     dispatch({ type: editingService ? 'UPDATE_SERVICE_TYPE' : 'ADD_SERVICE_TYPE', payload });
     setServiceName(''); setServiceDescription(''); setServiceDays('2-3 Hari'); setEditingService(null); setModal(null);
   };
+  const openAddCourier = () => {
+    setEditingCourier(null);
+    setCourierName('');
+    setCourierEmail('');
+    setCourierPhone('');
+    setVehicle('Motor');
+    setPlate('');
+    setModal('courier');
+  };
+  const openEditCourier = (courier: CourierProfile) => {
+    setEditingCourier(courier);
+    setCourierName(courier.name);
+    setCourierEmail(courier.email);
+    setCourierPhone(courier.phone);
+    setVehicle(courier.vehicleType);
+    setPlate(courier.plateNumber);
+    setModal('courier');
+  };
+
   const addCourier = () => {
-    if (!courierName.trim() || !courierEmail.trim() || !courierPhone.trim() || !plate.trim()) { Alert.alert('Data belum lengkap', 'Lengkapi identitas kurir, nomor telepon, dan plat kendaraan.'); return; }
+    if (!courierName.trim() || !courierEmail.trim() || !courierPhone.trim() || !plate.trim()) { showMessage('Data belum lengkap', 'Lengkapi identitas kurir, nomor telepon, dan plat kendaraan.'); return; }
     const newCourier: CourierProfile = { id: editingCourier?.id || id('cour'), name: courierName.trim(), email: courierEmail.trim(), phone: courierPhone.trim(), role: 'courier', vehicleType: vehicle, plateNumber: plate.trim(), isAvailable: editingCourier?.isAvailable ?? true };
     dispatch({ type: editingCourier ? 'UPDATE_COURIER' : 'ADD_COURIER', payload: newCourier });
     setCourierName(''); setCourierEmail(''); setCourierPhone(''); setPlate(''); setEditingCourier(null); setModal(null);
@@ -95,7 +123,7 @@ export default function AdminDashboard() {
     setLogoutDialogVisible(false);
     dispatch({ type: 'SET_CURRENT_USER', payload: null });
     dispatch({ type: 'SET_NOTIFICATION', payload: { message: 'Berhasil logout dari akun Admin.', type: 'success' } });
-    router.replace('/auth/login');
+    router.replace('/');
   };
   const askConfirmation = (title: string, message: string, onConfirm: () => void, confirmText = 'Ya, hapus', variant: 'primary' | 'danger' = 'danger') => {
     setConfirmDialog({ title, message, onConfirm, confirmText, variant });
@@ -103,6 +131,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (messageDialog) { dismissMessage(); return true; }
       if (confirmDialog) { setConfirmDialog(null); return true; }
       if (logoutDialogVisible) { setLogoutDialogVisible(false); return true; }
       if (modal !== null) { setModal(null); return true; }
@@ -114,7 +143,7 @@ export default function AdminDashboard() {
       return true;
     });
     return () => subscription.remove();
-  }, [confirmDialog, logoutDialogVisible, modal, proofPreviewVisible, selectedId, tab]);
+  }, [messageDialog, confirmDialog, logoutDialogVisible, modal, proofPreviewVisible, selectedId, tab]);
 
 
   if (!admin) {
@@ -168,7 +197,7 @@ export default function AdminDashboard() {
       {state.couriers.filter(c => c.isAvailable).length === 0 ? <Text className="text-sm text-[#627D98]">Belum ada kurir yang tersedia.</Text> : state.couriers.filter(c => c.isAvailable).map(c => <Pressable key={c.id} onPress={() => requestCourierAssignment(c)} className="mb-2 flex-row items-center justify-between rounded-xl border border-[#D9E2EC] p-3"><View><Text className="font-bold text-[#102A43]">{c.name}</Text><Text className="text-xs text-[#627D98]">{c.vehicleType} · {c.plateNumber}</Text></View><Text className="text-xs font-bold text-[#176B87]">Pilih kurir →</Text></Pressable>)}</Panel> : null}
     {selectedOrder.assignedCourierId ? <Panel><View className="mb-2 flex-row items-center justify-between"><SectionTitle title="Kurir yang ditugaskan" /><Pill label="TERKUNCI" tone="success" /></View><Text className="font-bold text-[#102A43]">{selectedOrder.assignedCourierName || state.couriers.find(c => c.id === selectedOrder.assignedCourierId)?.name || 'Kurir terpilih'}</Text><Text className="mt-1 text-xs leading-5 text-[#627D98]">Admin tidak dapat mengganti kurir setelah penugasan dikonfirmasi. Perubahan hanya tersedia kembali apabila kurir tersebut membatalkan tugas sebelum paket dijemput.</Text></Panel> : null}
     <Panel><SectionTitle title="Riwayat status" />{selectedOrder.history.map(h => <View key={h.id} className="mb-3 border-l-2 border-[#64CCC5] pl-3"><Text className="text-sm font-bold text-[#102A43]">{statusLabel(h.status)}</Text><Text className="mt-0.5 text-xs text-[#627D98]">{h.note}</Text><Text className="mt-1 text-[10px] text-[#829AB1]">{new Date(h.timestamp).toLocaleString('id-ID')} · {h.updatedBy}</Text></View>)}</Panel>
-    {selectedOrder.proof ? <Panel><SectionTitle title="Bukti pengiriman" /><Text className="text-sm font-bold text-[#334E68]">Diterima oleh {selectedOrder.proof.recipientName}</Text>{selectedOrder.proof.notes ? <Text className="mt-1 text-xs text-[#627D98]">{selectedOrder.proof.notes}</Text> : null}{selectedOrder.proof.photoUri ? <AppButton title="Lihat foto bukti pengiriman" variant="secondary" onPress={() => setProofPreviewVisible(true)} testID="admin-view-delivery-proof" /> : <Text className="mt-2 text-xs text-[#627D98]">Foto bukti tidak tersedia.</Text>}</Panel> : null}
+    {selectedOrder.proof ? <Panel><SectionTitle title="Bukti pengiriman" /><Text className="text-sm font-bold text-[#334E68]">Diterima oleh {selectedOrder.proof.recipientName}</Text>{selectedOrder.proof.notes ? <Text className="mt-1 text-xs text-[#627D98]">{selectedOrder.proof.notes}</Text> : null}{(selectedOrder.proof.photoUris?.length || selectedOrder.proof.photoUri) ? <AppButton title={`Lihat ${selectedOrder.proof.photoUris?.length || 1} foto bukti pengiriman`} variant="secondary" onPress={() => setProofPreviewVisible(true)} testID="admin-view-delivery-proof" /> : <Text className="mt-2 text-xs text-[#627D98]">Foto bukti tidak tersedia.</Text>}</Panel> : null}
   </>;
 
   const renderMaster = () => <>
@@ -211,10 +240,10 @@ export default function AdminDashboard() {
         {tab === 'master' ? renderMaster() : null}
         {tab === 'couriers' ? <>
           <AppHeader title="Manajemen kurir" subtitle="Kelola akun dan ketersediaan kurir." />
-          <AppButton title="+ Tambah akun kurir" onPress={() => setModal('courier')} testID="admin-add-courier" />
+          <AppButton title="+ Tambah akun kurir" onPress={openAddCourier} testID="admin-add-courier" />
           {state.couriers.map(courier => <Panel key={courier.id}>
             <View className="flex-row items-center justify-between"><View className="flex-1"><Text className="font-bold text-[#102A43]">{courier.name}</Text><Text className="mt-1 text-xs text-[#627D98]">{courier.email} · {courier.phone}</Text><Text className="mt-1 text-xs text-[#627D98]">{courier.vehicleType} · {courier.plateNumber}</Text></View><Pill label={courier.isAvailable ? 'Tersedia' : 'Tidak aktif'} tone={courier.isAvailable ? 'success' : 'neutral'} /></View>
-            <View className="mt-3 flex-row flex-wrap gap-2"><View className="flex-1"><AppButton compact title="Ubah data" variant="secondary" onPress={() => { setEditingCourier(courier); setCourierName(courier.name); setCourierEmail(courier.email); setCourierPhone(courier.phone); setVehicle(courier.vehicleType); setPlate(courier.plateNumber); setModal('courier'); }} /></View><View className="flex-1"><AppButton compact title={courier.isAvailable ? 'Nonaktifkan' : 'Aktifkan'} variant="secondary" onPress={() => dispatch({ type: 'UPDATE_COURIER', payload: { ...courier, isAvailable: !courier.isAvailable } })} /></View><View className="flex-1"><AppButton compact title="Hapus" variant="danger" onPress={() => askConfirmation('Hapus akun kurir?', `Akun ${courier.name} akan dihapus dari demo.`, () => dispatch({ type: 'DELETE_COURIER', payload: courier.id }))} /></View></View>
+            <View className="mt-3 flex-row flex-wrap gap-2"><View className="flex-1"><AppButton compact title="Ubah data" variant="secondary" onPress={() => openEditCourier(courier)} /></View><View className="flex-1"><AppButton compact title={courier.isAvailable ? 'Nonaktifkan' : 'Aktifkan'} variant="secondary" onPress={() => dispatch({ type: 'UPDATE_COURIER', payload: { ...courier, isAvailable: !courier.isAvailable } })} /></View><View className="flex-1"><AppButton compact title="Hapus" variant="danger" onPress={() => askConfirmation('Hapus akun kurir?', `Akun ${courier.name} akan dihapus dari demo.`, () => dispatch({ type: 'DELETE_COURIER', payload: courier.id }))} /></View></View>
           </Panel>)}
         </> : null}
         {tab === 'more' ? <>
@@ -242,8 +271,9 @@ export default function AdminDashboard() {
         {modal === 'courier' ? <><Field label="Nama kurir" value={courierName} onChangeText={setCourierName} /><Field label="Email" value={courierEmail} onChangeText={setCourierEmail} keyboardType="email-address" /><Field label="Nomor telepon" value={courierPhone} onChangeText={setCourierPhone} keyboardType="phone-pad" /><ChoiceChips label="Kendaraan" value={vehicle} onChange={setVehicle} options={[{ label: 'Motor', value: 'Motor' }, { label: 'Mobil', value: 'Mobil' }, { label: 'Van', value: 'Van' }]} /><Field label="Nomor polisi" value={plate} onChangeText={setPlate} /><AppButton title="Simpan akun kurir" onPress={addCourier} /></> : null}
       </View></View>
     </Modal>
-    <PhotoPreviewModal visible={proofPreviewVisible} uri={selectedOrder?.proof?.photoUri || null} caption={selectedOrder?.proof ? `Diterima oleh ${selectedOrder.proof.recipientName}` : undefined} onClose={() => setProofPreviewVisible(false)} />
+    <PhotoPreviewModal visible={proofPreviewVisible} uri={selectedOrder?.proof?.photoUri || null} uris={selectedOrder?.proof?.photoUris} caption={selectedOrder?.proof ? `Diterima oleh ${selectedOrder.proof.recipientName}` : undefined} onClose={() => setProofPreviewVisible(false)} />
     <ConfirmDialog visible={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} confirmText={confirmDialog?.confirmText} variant={confirmDialog?.variant} onCancel={() => setConfirmDialog(null)} onConfirm={() => { const action = confirmDialog?.onConfirm; setConfirmDialog(null); action?.(); }} testID="admin-confirm-dialog" />
-    <ConfirmDialog visible={logoutDialogVisible} title="Keluar dari akun?" message="Kamu akan keluar dari sesi Admin dan kembali ke halaman login." confirmText="Ya, logout" variant="danger" onCancel={() => setLogoutDialogVisible(false)} onConfirm={confirmLogout} testID="admin-logout-confirm" />
+    <ConfirmDialog visible={logoutDialogVisible} title="Keluar dari akun?" message="Kamu akan keluar dari sesi Admin dan kembali ke halaman preview peran." confirmText="Ya, logout" variant="danger" onCancel={() => setLogoutDialogVisible(false)} onConfirm={confirmLogout} testID="admin-logout-confirm" />
+    <MessageDialog visible={!!messageDialog} title={messageDialog?.title || ''} message={messageDialog?.message || ''} buttonText={messageDialog?.buttonText} tone={messageDialog?.tone || 'error'} onClose={dismissMessage} testID='admin-message-dialog' />
   </View>;
 }

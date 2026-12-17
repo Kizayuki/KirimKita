@@ -54,15 +54,17 @@ Repository ini berisi **prototipe UI/MVP dengan data simulasi (mock data) lokal*
 - Membatalkan tugas baru yang masih memenuhi ketentuan, sebelum proses penjemputan atau pengiriman berjalan.
 - Mengambil foto menggunakan kamera atau memilih foto dari galeri tanpa diwajibkan melakukan pemotongan gambar (crop).
 - Mengisi informasi penerima dan mengirimkan bukti pengiriman untuk menyelesaikan pesanan.
-- Membuka foto bukti pengiriman melalui halaman detail pesanan.
+- Menambahkan maksimal lima foto bukti untuk setiap pengiriman; foto dapat diambil satu per satu melalui kamera atau dipilih sekaligus dari galeri.
+- Membuka seluruh foto bukti pengiriman melalui halaman detail pesanan.
 
 ### Fitur Umum
 
 - Satu aplikasi mobile dengan dashboard dan hak akses berbeda untuk setiap role.
 - Pengelolaan state lokal bersama menggunakan React Context dan `useReducer`.
-- Dialog konfirmasi untuk aktivitas penting, termasuk logout dan penugasan kurir.
+- Dialog konfirmasi dan pesan validasi menggunakan tampilan kustom aplikasi, bukan dialog bawaan Android. Prompt izin kamera dan galeri tetap mengikuti sistem operasi.
 - Notifikasi popup untuk aktivitas tambah, ubah, hapus, login, dan logout yang relevan.
 - Tombol Back bawaan Android mengikuti riwayat navigasi di dalam aplikasi.
+- Selama tahap pengembangan, logout mengembalikan pengguna ke halaman awal yang menyediakan preview Customer, Admin, dan Kurir. Halaman preview ini bersifat sementara dan direncanakan diganti dengan alur login pada versi final.
 
 ## Teknologi yang Digunakan
 
@@ -162,7 +164,7 @@ Akun demo berikut tersedia di mock data proyek saat ini:
 | Courier | `joko@kirimkita.com` |
 | Courier | `agus@kirimkita.com` |
 
-Untuk masuk menggunakan akun demo, masukkan salah satu email di atas dan **kata sandi apa pun yang tidak kosong**. Kata sandi belum diverifikasi oleh server. Aplikasi hanya mencocokkan email dengan akun yang tersedia di mock data lokal.
+Untuk masuk menggunakan akun demo, buka tombol masuk pada halaman awal atau pilih salah satu kartu preview role. Pada halaman masuk, masukkan salah satu email di atas dan **kata sandi apa pun yang tidak kosong**. Kata sandi belum diverifikasi oleh server. Aplikasi hanya mencocokkan email dengan akun yang tersedia di mock data lokal.
 
 Pendaftaran pelanggan baru juga masih berupa simulasi lokal. Data yang dibuat selama sesi penggunaan aplikasi tidak dikirim ke layanan remote atau database persisten.
 

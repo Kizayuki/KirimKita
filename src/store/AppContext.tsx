@@ -139,7 +139,7 @@ const appReducer = (state: AppState, action: Action): AppState => {
     }
     case 'ADD_DELIVERY_PROOF': {
       const shipment = state.shipments.find(s => s.id === action.payload.shipmentId);
-      if (!shipment || shipment.status !== 'SEDANG_DIANTAR' || !action.payload.proof.recipientName.trim() || !action.payload.proof.photoUri) {
+      if (!shipment || shipment.status !== 'SEDANG_DIANTAR' || !action.payload.proof.recipientName.trim() || !(action.payload.proof.photoUris?.length || action.payload.proof.photoUri)) {
         return { ...state, notification: { message: 'Bukti pengiriman belum valid. Pastikan nama penerima dan foto tersedia.', type: 'error' } };
       }
       return {

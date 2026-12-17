@@ -103,6 +103,7 @@ export interface DeliveryProof {
   recipientName: string;
   notes: string;
   photoUri: string;
+  photoUris?: string[];
   timestamp: string;
 }
 
