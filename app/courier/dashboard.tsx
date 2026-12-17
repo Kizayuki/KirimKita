@@ -1,0 +1,181 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, BackHandler, Image, Modal, Pressable, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { useApp } from '../../src/store/AppContext';
+import { Shipment, ShipmentStatus } from '../../src/types';
+import {
+  AppScreen, AppHeader, AppButton, Panel, StatCard, SectionTitle, Pill, BottomNav,
+  Field, Divider, PhotoPreviewModal, ConfirmDialog, statusLabel, statusTone, palette,
+} from '../../src/components/ui';
+
+const tabs = [
+  { key: 'home', label: 'Beranda', icon: '⌂' },
+  { key: 'tasks', label: 'Tugas', icon: '▤' },
+  { key: 'history', label: 'Riwayat', icon: '◷' },
+  { key: 'profile', label: 'Profil', icon: '♙' },
+];
+const nextStatus: Partial<Record<ShipmentStatus, ShipmentStatus>> = {
+  KURIR_DITUGASKAN: 'MENUNGGU_PICKUP',
+  MENUNGGU_PICKUP: 'PAKET_DIJEMPUT',
+  PAKET_DIJEMPUT: 'DALAM_PENGIRIMAN',
+  DALAM_PENGIRIMAN: 'SAMPAI_KOTA_TUJUAN',
+  SAMPAI_KOTA_TUJUAN: 'SEDANG_DIANTAR',
+};
+const stepMessage: Partial<Record<ShipmentStatus, string>> = {
+  KURIR_DITUGASKAN: 'Konfirmasi kesiapan untuk melakukan penjemputan.',
+  MENUNGGU_PICKUP: 'Paket sudah dijemput dari alamat pengirim.',
+  PAKET_DIJEMPUT: 'Paket mulai dibawa menuju kota tujuan.',
+  DALAM_PENGIRIMAN: 'Paket telah tiba di kota tujuan.',
+  SAMPAI_KOTA_TUJUAN: 'Paket sedang dibawa menuju alamat penerima.',
+};
+
+export default function CourierDashboard() {
+  const router = useRouter();
+  const { state, dispatch } = useApp();
+  const courier = state.currentUser?.role === 'courier' ? state.currentUser : state.couriers[0];
+  const [tab, setTab] = useState('home');
+  const tabHistory = useRef<string[]>([]);
+  const [confirmDialog, setConfirmDialog] = useState<{ title: string; message: string; confirmText: string; onConfirm: () => void; variant?: 'primary' | 'danger' } | null>(null);
+  const [logoutDialogVisible, setLogoutDialogVisible] = useState(false);
+  const navigateTab = (next: string) => { if (next !== tab) { tabHistory.current.push(tab); setTab(next); } };
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [recipient, setRecipient] = useState('');
+  const [proofNotes, setProofNotes] = useState('');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [proofModal, setProofModal] = useState(false);
+  const [proofPreviewVisible, setProofPreviewVisible] = useState(false);
+
+  const myTasks = useMemo(() => state.shipments.filter(s => s.assignedCourierId === courier.id && !['TERKIRIM', 'DIBATALKAN'].includes(s.status)), [state.shipments, courier.id]);
+  const selected = state.shipments.find(s => s.id === selectedId && s.assignedCourierId === courier.id) || null;
+  const completedTasks = useMemo(() => state.shipments
+    .filter(s => s.assignedCourierId === courier.id && s.status === 'TERKIRIM')
+    .sort((a, b) => (b.proof?.timestamp || b.history[0]?.timestamp || b.createdAt).localeCompare(a.proof?.timestamp || a.history[0]?.timestamp || a.createdAt)),
+  [state.shipments, courier.id]);
+  const done = completedTasks.length;
+
+  const changeStatus = (shipment: Shipment) => {
+    const next = nextStatus[shipment.status];
+    if (!next) return;
+    const note = stepMessage[shipment.status] || 'Status pengiriman diperbarui oleh kurir.';
+    dispatch({ type: 'UPDATE_SHIPMENT_STATUS', payload: { shipmentId: shipment.id, status: next, note, updatedBy: courier.name } });
+  };
+
+  const choosePhoto = async (source: 'camera' | 'library') => {
+    try {
+      let result;
+      if (source === 'camera') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) { Alert.alert('Izin kamera diperlukan', 'Izinkan akses kamera untuk mengambil foto bukti.'); return; }
+        result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.8 });
+      } else {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) { Alert.alert('Izin galeri diperlukan', 'Izinkan akses galeri untuk memilih foto bukti.'); return; }
+        result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.8 });
+      }
+      if (!result.canceled && result.assets?.[0]?.uri) setPhotoUri(result.assets[0].uri);
+    } catch {
+      Alert.alert('Foto tidak dapat dibuka', 'Periksa izin kamera/galeri dan coba kembali.');
+    }
+  };
+
+  const saveProof = () => {
+    if (!selected || !recipient.trim() || !photoUri) { Alert.alert('Bukti belum lengkap', 'Nama penerima dan foto bukti wajib diisi.'); return; }
+    dispatch({ type: 'ADD_DELIVERY_PROOF', payload: { shipmentId: selected.id, proof: { id: `proof-${Date.now()}`, shipmentId: selected.id, recipientName: recipient.trim(), notes: proofNotes.trim(), photoUri, timestamp: new Date().toISOString() } } });
+    setProofModal(false); setPhotoUri(null); setRecipient(''); setProofNotes(''); setSelectedId(null);
+  };
+  const logout = () => setLogoutDialogVisible(true);
+  const confirmLogout = () => {
+    setLogoutDialogVisible(false);
+    dispatch({ type: 'SET_CURRENT_USER', payload: null });
+    dispatch({ type: 'SET_NOTIFICATION', payload: { message: 'Berhasil logout dari akun Kurir.', type: 'success' } });
+    router.replace('/auth/login');
+  };
+  const askConfirmation = (title: string, message: string, onConfirm: () => void, confirmText = 'Ya, lanjutkan', variant: 'primary' | 'danger' = 'danger') => {
+    setConfirmDialog({ title, message, onConfirm, confirmText, variant });
+  };
+  const cancelAssignedTask = (shipment: Shipment) => {
+    askConfirmation(
+      'Batalkan penugasan?',
+      `Tugas ${shipment.trackingNumber} akan dikembalikan ke Admin untuk ditugaskan kepada kurir lain. Fitur ini hanya tersedia sebelum paket berhasil dijemput.`,
+      () => { setSelectedId(null); dispatch({ type: 'CANCEL_COURIER_ASSIGNMENT', payload: { shipmentId: shipment.id, courierId: courier.id, courierName: courier.name } }); },
+      'Ya, batalkan tugas',
+      'danger',
+    );
+  };
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (confirmDialog) { setConfirmDialog(null); return true; }
+      if (logoutDialogVisible) { setLogoutDialogVisible(false); return true; }
+      if (proofModal) { setProofModal(false); return true; }
+      if (proofPreviewVisible) { setProofPreviewVisible(false); return true; }
+      if (selectedId) { setSelectedId(null); return true; }
+      const previousTab = tabHistory.current.pop();
+      if (previousTab) { setTab(previousTab); return true; }
+      if (tab !== 'home') { setTab('home'); return true; }
+      return true;
+    });
+    return () => subscription.remove();
+  }, [confirmDialog, logoutDialogVisible, proofModal, proofPreviewVisible, selectedId, tab]);
+
+
+  const taskCard = (shipment: Shipment) => <Pressable key={shipment.id} onPress={() => setSelectedId(shipment.id)} className="mb-3 rounded-2xl border border-[#E3EAF0] bg-white p-4"><View className="mb-2 flex-row items-center justify-between"><Text className="text-sm font-extrabold text-[#102A43]">{shipment.trackingNumber}</Text><Pill label={statusLabel(shipment.status)} tone={statusTone(shipment.status)} /></View><Text className="text-sm font-semibold text-[#334E68]">{shipment.originCity} → {shipment.destinationCity}</Text><Text className="mt-1 text-xs text-[#627D98]">Penerima: {shipment.recipientName}</Text><Text className="mt-2 text-xs font-bold text-[#176B87]">Lihat detail →</Text></Pressable>;
+
+  const detailPage = (shipment: Shipment) => <>
+    <AppHeader title="Detail tugas" subtitle={shipment.trackingNumber} onBack={() => setSelectedId(null)} />
+    <Panel><View className="mb-3 flex-row items-center justify-between"><Text className="text-base font-extrabold text-[#102A43]">{shipment.packageDescription}</Text><Pill label={statusLabel(shipment.status)} tone={statusTone(shipment.status)} /></View><Text className="text-xs text-[#627D98]">Pengirim</Text><Text className="font-bold text-[#102A43]">{shipment.senderName} · {shipment.senderPhone}</Text><Text className="mb-3 mt-1 text-sm text-[#334E68]">{shipment.senderAddress}, {shipment.originCity} {shipment.senderPostalCode}</Text><Divider /><Text className="text-xs text-[#627D98]">Penerima</Text><Text className="font-bold text-[#102A43]">{shipment.recipientName} · {shipment.recipientPhone}</Text><Text className="mt-1 text-sm text-[#334E68]">{shipment.recipientAddress}, {shipment.destinationCity} {shipment.recipientPostalCode}</Text><Divider /><View className="flex-row justify-between"><Text className="text-sm text-[#627D98]">Jadwal pickup</Text><Text className="font-semibold text-[#102A43]">{shipment.pickupDate} · {shipment.pickupTime}</Text></View><View className="mt-2 flex-row justify-between"><Text className="text-sm text-[#627D98]">Berat</Text><Text className="font-semibold text-[#102A43]">{shipment.billedWeight} kg</Text></View></Panel>
+    <Panel><SectionTitle title="Langkah pengiriman" /><Text className="mb-3 text-xs leading-5 text-[#627D98]">Perbarui status sesuai urutan operasional. Status terkirim hanya dapat diberikan setelah nama penerima dan foto bukti disimpan.</Text>
+      {nextStatus[shipment.status] ? <AppButton title={shipment.status === 'KURIR_DITUGASKAN' ? 'Konfirmasi siap pickup' : `Perbarui: ${statusLabel(nextStatus[shipment.status]!)}`} onPress={() => changeStatus(shipment)} testID="courier-update-status" /> : null}
+      {['KURIR_DITUGASKAN', 'MENUNGGU_PICKUP'].includes(shipment.status) && shipment.assignedCourierId === courier.id ? <View className="mt-3"><AppButton title="Batalkan penugasan" variant="danger" onPress={() => cancelAssignedTask(shipment)} testID="courier-cancel-assignment" /></View> : null}
+      {shipment.status === 'SEDANG_DIANTAR' ? <AppButton title="Selesaikan dengan bukti foto" onPress={() => { setRecipient(shipment.recipientName); setProofModal(true); }} testID="courier-add-proof" /> : null}
+      {shipment.status === 'SEDANG_DIANTAR' ? <Text className="mt-2 text-[10px] text-[#627D98]">Foto bukti dan nama penerima wajib diisi untuk menyelesaikan pengiriman.</Text> : null}
+    </Panel>
+    <Panel><SectionTitle title="Riwayat perjalanan" />{shipment.history.map(h => <View key={h.id} className="mb-3 border-l-2 border-[#64CCC5] pl-3"><Text className="text-sm font-bold text-[#102A43]">{statusLabel(h.status)}</Text><Text className="mt-1 text-xs text-[#627D98]">{h.note}</Text><Text className="mt-1 text-[10px] text-[#829AB1]">{new Date(h.timestamp).toLocaleString('id-ID')}</Text></View>)}</Panel>
+    {shipment.proof ? <Panel><SectionTitle title="Bukti pengiriman" /><Text className="text-sm font-bold text-[#102A43]">Diterima oleh {shipment.proof.recipientName}</Text>{shipment.proof.notes ? <Text className="mt-1 text-xs text-[#627D98]">{shipment.proof.notes}</Text> : null}{shipment.proof.photoUri ? <AppButton title="Lihat foto bukti pengiriman" variant="secondary" onPress={() => setProofPreviewVisible(true)} testID="courier-view-delivery-proof" /> : null}</Panel> : null}
+  </>;
+
+  return <View className="flex-1 bg-[#F4F7FA]">
+    <View className="flex-1"><AppScreen>
+      {selectedId && selected ? detailPage(selected) : <>
+      {tab === 'home' ? <>
+        <AppHeader title={`Halo, ${courier.name.split(' ')[0]}!`} subtitle="Semangat bertugas dan utamakan keselamatan." action={<Pill label="KURIR" tone="info" />} />
+        <Panel style={{ backgroundColor: '#176B87', borderColor: '#176B87' }}><Text className="text-xs font-semibold text-[#C8F3EF]">Panel kurir</Text><Text className="mt-2 text-2xl font-extrabold text-white">{myTasks.length} tugas aktif</Text><Text className="mt-1 text-xs text-white/80">Pantau tugas, perbarui status, dan unggah bukti penerimaan.</Text><View className="mt-4 self-start"><AppButton title="Buka daftar tugas →" variant="secondary" onPress={() => navigateTab('tasks')} /></View></Panel>
+        <View className="mb-4 flex-row gap-3"><StatCard label="Tugas berjalan" value={myTasks.length} hint="Perlu ditindaklanjuti" tone="amber" /><StatCard label="Selesai" value={done} hint="Paket terkirim" tone="green" /></View>
+        <SectionTitle title="Tugas prioritas" action={<Pressable onPress={() => navigateTab('tasks') }><Text className="text-xs font-bold text-[#176B87]">Lihat semua</Text></Pressable>} />
+        {myTasks.slice(0, 3).map(taskCard)}
+        {myTasks.length === 0 ? <Panel><Text className="text-sm text-[#627D98]">Belum ada tugas aktif yang ditugaskan kepada akun ini.</Text></Panel> : null}
+        <SectionTitle title="Tugas selesai" action={<Pressable onPress={() => navigateTab('history') }><Text className="text-xs font-bold text-[#176B87]">Lihat riwayat</Text></Pressable>} />
+        {completedTasks.slice(0, 2).map(taskCard)}
+        {completedTasks.length === 0 ? <Text className="mb-3 text-xs text-[#829AB1]">Belum ada tugas yang diselesaikan.</Text> : null}
+      </> : null}
+      {tab === 'tasks' ? selected ? detailPage(selected) : <>
+        <AppHeader title="Daftar tugas" subtitle="Pengiriman aktif yang perlu diselesaikan." />
+        {myTasks.length ? myTasks.map(taskCard) : <Panel><Text className="text-sm text-[#627D98]">Tidak ada tugas aktif untuk saat ini.</Text></Panel>}
+      </> : null}
+      {tab === 'history' ? selected ? detailPage(selected) : <>
+        <AppHeader title="Riwayat tugas selesai" subtitle="Daftar pengiriman yang sudah berhasil kamu antar." />
+        <Panel><View className="flex-row items-center justify-between"><View><Text className="text-xs font-semibold text-[#627D98]">Total tugas selesai</Text><Text className="mt-1 text-2xl font-extrabold text-[#16865B]">{completedTasks.length}</Text></View><Pill label="TERKIRIM" tone="success" /></View></Panel>
+        {completedTasks.length ? completedTasks.map(taskCard) : <Panel><Text className="text-sm text-[#627D98]">Belum ada riwayat tugas yang selesai.</Text></Panel>}
+      </> : null}
+      {tab === 'profile' ? <>
+        <AppHeader title="Profil kurir" subtitle="Informasi akun dan kendaraan." />
+        <Panel><View className="mb-3 h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3F6]"><Text className="text-xl font-extrabold text-[#176B87]">{courier.name.slice(0, 1)}</Text></View><Text className="text-lg font-extrabold text-[#102A43]">{courier.name}</Text><Text className="mt-1 text-sm text-[#627D98]">{courier.email}</Text><Text className="mt-1 text-sm text-[#627D98]">{courier.phone}</Text><Divider /><Text className="text-xs text-[#627D98]">Kendaraan</Text><Text className="mt-1 font-bold text-[#102A43]">{courier.vehicleType} · {courier.plateNumber}</Text><View className="mt-3 self-start"><Pill label={courier.isAvailable ? 'Tersedia menerima tugas' : 'Tidak tersedia'} tone={courier.isAvailable ? 'success' : 'neutral'} /></View></Panel>
+        <Panel><Text className="text-xs leading-5 text-[#627D98]">Perubahan ketersediaan dan data kurir dikelola oleh Admin pada mode demo.</Text></Panel>
+        <AppButton title="Keluar" variant="secondary" onPress={logout} testID="courier-logout" />
+      </> : null}
+      </>}
+    </AppScreen></View>
+    <BottomNav tabs={tabs} active={tab} onChange={next => { navigateTab(next); setSelectedId(null); setProofPreviewVisible(false); }} />
+    <Modal visible={proofModal} transparent animationType="slide" onRequestClose={() => setProofModal(false)}><View className="flex-1 justify-end bg-black/40"><View className="rounded-t-3xl bg-[#F4F7FA] p-5"><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold text-[#102A43]">Bukti pengiriman</Text><Pressable onPress={() => setProofModal(false)}><Text className="font-bold text-[#627D98]">Tutup</Text></Pressable></View>
+      <Text className="mb-3 text-xs leading-5 text-[#627D98]">Ambil foto atau pilih foto dari galeri. Foto hanya disimpan sebagai URI lokal pada sesi demo; integrasi penyimpanan cloud dilakukan pada tahap backend.</Text>
+      <Field label="Nama penerima" value={recipient} onChangeText={setRecipient} testID="proof-recipient-name" /><Field label="Catatan tambahan (opsional)" value={proofNotes} onChangeText={setProofNotes} multiline />
+      <View className="mb-3 flex-row gap-2"><View className="flex-1"><AppButton title="Ambil foto" onPress={() => choosePhoto('camera')} variant="secondary" /></View><View className="flex-1"><AppButton title="Pilih dari galeri" onPress={() => choosePhoto('library')} variant="secondary" /></View></View>
+      {photoUri ? <View className="mb-3"><Image source={{ uri: photoUri }} className="h-44 w-full rounded-xl" resizeMode="cover" /><Text className="mt-1 text-xs font-semibold text-[#16865B]">Foto bukti siap disimpan ✓</Text></View> : <View className="mb-3 rounded-xl border border-dashed border-[#9FB3C8] p-5"><Text className="text-center text-xs text-[#627D98]">Belum ada foto bukti yang dipilih.</Text></View>}
+      <AppButton title="Simpan bukti & tandai terkirim" onPress={saveProof} testID="courier-save-proof" />
+    </View></View></Modal>
+    <PhotoPreviewModal visible={proofPreviewVisible} uri={selected?.proof?.photoUri || null} caption={selected?.proof ? `Diterima oleh ${selected.proof.recipientName}` : undefined} onClose={() => setProofPreviewVisible(false)} />
+    <ConfirmDialog visible={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} confirmText={confirmDialog?.confirmText} variant={confirmDialog?.variant} onCancel={() => setConfirmDialog(null)} onConfirm={() => { const action = confirmDialog?.onConfirm; setConfirmDialog(null); action?.(); }} testID="courier-confirm-dialog" />
+    <ConfirmDialog visible={logoutDialogVisible} title="Keluar dari akun?" message="Kamu akan keluar dari sesi Kurir dan kembali ke halaman login." confirmText="Ya, logout" variant="danger" onCancel={() => setLogoutDialogVisible(false)} onConfirm={confirmLogout} testID="courier-logout-confirm" />
+  </View>;
+}

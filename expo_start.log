@@ -1,0 +1,11 @@
+npm notice run kirimkita@1.0.0 npx
+npm notice run expo start --clear
+Starting project at C:\Users\User\Documents\KirimKita
+› Port 8081 is being used by another process
+› Using port 8083 instead
+Starting Metro Bundler
+
+warning: Bundler cache is empty, rebuilding (this may take a minute)
+Waiting on http://localhost:8083
+
+Logs for your project will appear below.
