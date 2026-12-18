@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Modal, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../../src/store/AppContext';
-import { Address, Shipment, ShipmentStatus } from '../../src/types';
+import { Address, CustomerProfile, Shipment, ShipmentStatus } from '../../src/types';
 import {
   AppScreen, AppHeader, AppButton, Panel, StatCard, SectionTitle, Pill, BottomNav,
   Field, ChoiceChips, Divider, PhotoPreviewModal, ConfirmDialog, MessageDialog, formatRupiah, statusLabel, statusTone, palette,
@@ -39,25 +39,29 @@ export default function CustomerDashboard() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [proofPreviewVisible, setProofPreviewVisible] = useState(false);
   const [modal, setModal] = useState<'address' | 'cancel' | 'delete' | null>(null);
+  const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [profileName, setProfileName] = useState('');
+  const [profileEmail, setProfileEmail] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
   const [editingAddress, setEditingAddress] = useState<Address | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [deleteReason, setDeleteReason] = useState('');
-  const [addressLabel, setAddressLabel] = useState('Rumah');
-  const [addressName, setAddressName] = useState(customer.name);
-  const [addressPhone, setAddressPhone] = useState(customer.phone);
-  const [addressCity, setAddressCity] = useState(state.cities[0]?.name || 'Jakarta');
+  const [addressLabel, setAddressLabel] = useState('');
+  const [addressName, setAddressName] = useState('');
+  const [addressPhone, setAddressPhone] = useState('');
+  const [addressCity, setAddressCity] = useState('');
   const [postal, setPostal] = useState('');
   const [fullAddress, setFullAddress] = useState('');
 
   const [senderName, setSenderName] = useState('');
-  const [senderPhone, setSenderPhone] = useState(customer.phone);
-  const [originCity, setOriginCity] = useState(state.addresses.find(a => a.customerId === customer.id && a.isDefault)?.cityName || 'Jakarta');
-  const [senderAddress, setSenderAddress] = useState(state.addresses.find(a => a.customerId === customer.id && a.isDefault)?.fullAddress || '');
-  const [senderPostal, setSenderPostal] = useState(state.addresses.find(a => a.customerId === customer.id && a.isDefault)?.postalCode || '');
+  const [senderPhone, setSenderPhone] = useState('');
+  const [originCity, setOriginCity] = useState('');
+  const [senderAddress, setSenderAddress] = useState('');
+  const [senderPostal, setSenderPostal] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [recipientPhone, setRecipientPhone] = useState('');
-  const [destinationCity, setDestinationCity] = useState(state.cities.find(c => c.name !== originCity)?.name || 'Bandung');
+  const [destinationCity, setDestinationCity] = useState('');
   const [recipientAddress, setRecipientAddress] = useState('');
   const [recipientPostal, setRecipientPostal] = useState('');
   const [packageDescription, setPackageDescription] = useState('');
@@ -83,7 +87,8 @@ export default function CustomerDashboard() {
   }, [weight, length, width, height, originCity, destinationCity, serviceId, state.tariffs, state.cities]);
 
   const resetForm = () => {
-    setRecipientName(''); setRecipientPhone(''); setRecipientAddress(''); setRecipientPostal(''); setPackageDescription('');
+    setSenderName(''); setSenderPhone(''); setOriginCity(''); setSenderAddress(''); setSenderPostal('');
+    setRecipientName(''); setRecipientPhone(''); setDestinationCity(''); setRecipientAddress(''); setRecipientPostal(''); setPackageDescription('');
     setWeight('1'); setLength('20'); setWidth('15'); setHeight('10');
   };
 
@@ -93,6 +98,7 @@ export default function CustomerDashboard() {
       showMessage('Data belum lengkap', 'Lengkapi semua data pengirim, penerima, dan paket.'); return;
     }
     if (numeric.some(v => !Number.isFinite(v) || v <= 0)) { showMessage('Berat/dimensi tidak valid', 'Berat dan semua dimensi harus lebih besar dari 0.'); return; }
+    if (!originCity || !destinationCity) { showMessage('Kota belum dipilih', 'Pilih kota asal dan kota tujuan terlebih dahulu.'); return; }
     if (originCity === destinationCity) { showMessage('Rute tidak valid', 'Kota asal dan tujuan harus berbeda.'); return; }
     if (!pricing.tariff || pricing.total === null) { showMessage('Rute belum tersedia', 'Belum ada tarif aktif untuk kombinasi kota dan layanan ini. Pilih rute atau layanan lain.'); return; }
     const slot = state.pickupSlots.find(s => s.id === slotId && s.isActive && s.currentBookings < s.capacity);
@@ -119,12 +125,25 @@ export default function CustomerDashboard() {
     if (!addressLabel.trim() || !addressName.trim() || !addressPhone.trim() || !addressCity.trim() || !postal.trim() || !fullAddress.trim()) { showMessage('Data belum lengkap', 'Lengkapi seluruh data alamat.'); return; }
     const payload: Address = { id: editingAddress?.id || id('addr'), customerId: customer.id, label: addressLabel.trim(), recipientName: addressName.trim(), phone: addressPhone.trim(), cityName: addressCity.trim(), postalCode: postal.trim(), fullAddress: fullAddress.trim(), isDefault: editingAddress?.isDefault || false };
     dispatch({ type: editingAddress ? 'UPDATE_ADDRESS' : 'ADD_ADDRESS', payload });
-    setModal(null); setEditingAddress(null); setPostal(''); setFullAddress(''); setAddressLabel('Rumah');
+    setModal(null); setEditingAddress(null); setAddressLabel(''); setAddressName(''); setAddressPhone(''); setAddressCity(''); setPostal(''); setFullAddress('');
   };
   const openAddress = (address?: Address) => {
     setEditingAddress(address || null);
-    setAddressLabel(address?.label || 'Rumah'); setAddressName(address?.recipientName || customer.name); setAddressPhone(address?.phone || customer.phone);
-    setAddressCity(address?.cityName || 'Jakarta'); setPostal(address?.postalCode || ''); setFullAddress(address?.fullAddress || ''); setModal('address');
+    // Form tambah alamat selalu kosong; hanya mode edit yang mengisi data alamat terpilih.
+    setAddressLabel(address?.label || ''); setAddressName(address?.recipientName || ''); setAddressPhone(address?.phone || '');
+    setAddressCity(address?.cityName || ''); setPostal(address?.postalCode || ''); setFullAddress(address?.fullAddress || ''); setModal('address');
+  };
+
+  const openProfileEditor = () => {
+    setProfileName(customer.name); setProfileEmail(customer.email); setProfilePhone(customer.phone); setProfileModalVisible(true);
+  };
+  const saveCustomerProfile = () => {
+    if (!profileName.trim() || !/^\S+@\S+\.\S+$/.test(profileEmail.trim()) || !profilePhone.trim()) {
+      showMessage('Periksa data profil', 'Nama dan nomor telepon wajib diisi, serta email harus menggunakan format yang benar.'); return;
+    }
+    const updated: CustomerProfile = { ...customer, name: profileName.trim(), email: profileEmail.trim().toLowerCase(), phone: profilePhone.trim() };
+    dispatch({ type: 'UPDATE_CUSTOMER_PROFILE', payload: updated });
+    setProfileModalVisible(false);
   };
   const submitCancel = () => {
     if (!cancelId || !reason.trim()) { showMessage('Alasan diperlukan', 'Masukkan alasan pembatalan.'); return; }
@@ -152,6 +171,7 @@ export default function CustomerDashboard() {
       if (messageDialog) { dismissMessage(); return true; }
       if (confirmDialog) { setConfirmDialog(null); return true; }
       if (logoutDialogVisible) { setLogoutDialogVisible(false); return true; }
+      if (profileModalVisible) { setProfileModalVisible(false); return true; }
       if (modal !== null) { setModal(null); return true; }
       if (proofPreviewVisible) { setProofPreviewVisible(false); return true; }
       if (detailId) { setDetailId(null); return true; }
@@ -161,7 +181,7 @@ export default function CustomerDashboard() {
       return true;
     });
     return () => subscription.remove();
-  }, [messageDialog, confirmDialog, logoutDialogVisible, modal, proofPreviewVisible, detailId, tab]);
+  }, [messageDialog, confirmDialog, logoutDialogVisible, modal, profileModalVisible, proofPreviewVisible, detailId, tab]);
 
 
   const shipmentCard = (shipment: Shipment) => <Pressable key={shipment.id} onPress={() => setDetailId(shipment.id)} className="mb-3 rounded-2xl border border-[#E3EAF0] bg-white p-4"><View className="mb-2 flex-row items-center justify-between"><Text className="text-sm font-extrabold text-[#102A43]">{shipment.trackingNumber}</Text><Pill label={statusLabel(shipment.status)} tone={statusTone(shipment.status)} /></View><Text className="text-sm font-semibold text-[#334E68]">{shipment.originCity} → {shipment.destinationCity}</Text><Text className="mt-1 text-xs text-[#627D98]">{shipment.packageDescription} · {shipment.billedWeight} kg</Text><View className="mt-3 flex-row justify-between"><Text className="font-bold text-[#176B87]">{formatRupiah(shipment.totalCost)}</Text><Text className="text-xs font-bold text-[#176B87]">Detail →</Text></View></Pressable>;
@@ -187,9 +207,9 @@ export default function CustomerDashboard() {
       </> : null}
       {tab === 'create' ? <>
         <AppHeader title="Buat pengiriman" subtitle="Isi data paket, hitung biaya, dan pilih jadwal penjemputan." />
-        <Panel><SectionTitle title="1. Data pengirim" /><Field label="Nama pengirim" value={senderName} onChangeText={setSenderName} placeholder="Contoh: Budi Santoso" testID="shipment-sender-name" /><Field label="Nomor telepon" value={senderPhone} onChangeText={setSenderPhone} keyboardType="phone-pad" testID="shipment-sender-phone" /><ChoiceChips label="Kota asal" value={originCity} onChange={setOriginCity} options={state.cities.filter(c => c.isActive).map(c => ({ label: c.name, value: c.name }))} /><Field label="Alamat penjemputan" value={senderAddress} onChangeText={setSenderAddress} multiline /><Field label="Kode pos" value={senderPostal} onChangeText={setSenderPostal} keyboardType="numeric" /></Panel>
-        <Panel><SectionTitle title="2. Data penerima" /><Field label="Nama penerima" value={recipientName} onChangeText={setRecipientName} testID="shipment-recipient-name" /><Field label="Nomor telepon" value={recipientPhone} onChangeText={setRecipientPhone} keyboardType="phone-pad" testID="shipment-recipient-phone" /><ChoiceChips label="Kota tujuan" value={destinationCity} onChange={setDestinationCity} options={state.cities.filter(c => c.isActive && c.name !== originCity).map(c => ({ label: c.name, value: c.name }))} /><Field label="Alamat lengkap penerima" value={recipientAddress} onChangeText={setRecipientAddress} multiline /><Field label="Kode pos tujuan" value={recipientPostal} onChangeText={setRecipientPostal} keyboardType="numeric" /></Panel>
-        <Panel><SectionTitle title="3. Detail paket" /><Field label="Isi/deskripsi paket" value={packageDescription} onChangeText={setPackageDescription} testID="shipment-description" /><Field label="Berat aktual" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" suffix="kg" testID="shipment-weight" /><View className="flex-row gap-2"><View className="flex-1"><Field label="Panjang" value={length} onChangeText={setLength} keyboardType="decimal-pad" suffix="cm" /></View><View className="flex-1"><Field label="Lebar" value={width} onChangeText={setWidth} keyboardType="decimal-pad" suffix="cm" /></View><View className="flex-1"><Field label="Tinggi" value={height} onChangeText={setHeight} keyboardType="decimal-pad" suffix="cm" /></View></View><ChoiceChips label="Jenis layanan" value={serviceId} onChange={setServiceId} options={state.serviceTypes.filter(s => s.isActive).map(s => ({ label: s.name, value: s.id }))} /><View className="rounded-xl bg-[#EAF3F6] p-3"><Text className="text-xs text-[#176B87]">Berat volumetrik: {pricing.volume.toFixed(2)} kg</Text><Text className="mt-1 text-xs text-[#176B87]">Berat yang ditagihkan: {pricing.billed.toFixed(2)} kg</Text><Text className="mt-2 text-sm font-extrabold text-[#12566D]">{pricing.total === null ? 'Tarif tidak tersedia untuk rute/layanan ini' : formatRupiah(pricing.total)}</Text>{pricing.tariff ? <Text className="mt-1 text-[10px] text-[#176B87]">Perhitungan menggunakan tarif {formatRupiah(pricing.tariff.tariffPerKg)}/kg dan minimum {pricing.tariff.minWeightKg} kg.</Text> : null}</View></Panel>
+        <Panel><SectionTitle title="1. Data pengirim" /><Text className="mb-3 text-xs leading-5 text-[#627D98]">Isi data pengirim untuk pesanan ini. Contoh pada kolom hanya petunjuk dan tidak akan disimpan sebagai data.</Text><Field label="Nama pengirim" value={senderName} onChangeText={setSenderName} placeholder="Contoh: Budi Santoso" testID="shipment-sender-name" /><Field label="Nomor telepon" value={senderPhone} onChangeText={setSenderPhone} placeholder="Contoh: 081234567890" keyboardType="phone-pad" testID="shipment-sender-phone" /><ChoiceChips label="Kota asal" value={originCity} onChange={setOriginCity} options={state.cities.filter(c => c.isActive).map(c => ({ label: c.name, value: c.name }))} /><Text className="mb-3 -mt-2 text-xs text-[#829AB1]">{originCity ? `Kota asal dipilih: ${originCity}` : 'Pilih kota asal dari pilihan di atas.'}</Text><Field label="Alamat penjemputan" value={senderAddress} onChangeText={setSenderAddress} placeholder="Contoh: Jl. Sudirman No. 10, RT 01/RW 02" multiline /><Field label="Kode pos" value={senderPostal} onChangeText={setSenderPostal} placeholder="Contoh: 12190" keyboardType="numeric" /></Panel>
+        <Panel><SectionTitle title="2. Data penerima" /><Field label="Nama penerima" value={recipientName} onChangeText={setRecipientName} placeholder="Contoh: Siti Rahma" testID="shipment-recipient-name" /><Field label="Nomor telepon" value={recipientPhone} onChangeText={setRecipientPhone} placeholder="Contoh: 081987654321" keyboardType="phone-pad" testID="shipment-recipient-phone" /><ChoiceChips label="Kota tujuan" value={destinationCity} onChange={setDestinationCity} options={state.cities.filter(c => c.isActive && c.name !== originCity).map(c => ({ label: c.name, value: c.name }))} /><Text className="mb-3 -mt-2 text-xs text-[#829AB1]">{destinationCity ? `Kota tujuan dipilih: ${destinationCity}` : 'Pilih kota tujuan dari pilihan di atas.'}</Text><Field label="Alamat lengkap penerima" value={recipientAddress} onChangeText={setRecipientAddress} placeholder="Contoh: Jl. Asia Afrika No. 45" multiline /><Field label="Kode pos tujuan" value={recipientPostal} onChangeText={setRecipientPostal} placeholder="Contoh: 40111" keyboardType="numeric" /></Panel>
+        <Panel><SectionTitle title="3. Detail paket" /><Field label="Isi/deskripsi paket" value={packageDescription} onChangeText={setPackageDescription} placeholder="Contoh: Dokumen penting" testID="shipment-description" /><Field label="Berat aktual" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" suffix="kg" testID="shipment-weight" /><View className="flex-row gap-2"><View className="flex-1"><Field label="Panjang" value={length} onChangeText={setLength} keyboardType="decimal-pad" suffix="cm" /></View><View className="flex-1"><Field label="Lebar" value={width} onChangeText={setWidth} keyboardType="decimal-pad" suffix="cm" /></View><View className="flex-1"><Field label="Tinggi" value={height} onChangeText={setHeight} keyboardType="decimal-pad" suffix="cm" /></View></View><ChoiceChips label="Jenis layanan" value={serviceId} onChange={setServiceId} options={state.serviceTypes.filter(s => s.isActive).map(s => ({ label: s.name, value: s.id }))} /><View className="rounded-xl bg-[#EAF3F6] p-3"><Text className="text-xs text-[#176B87]">Berat volumetrik: {pricing.volume.toFixed(2)} kg</Text><Text className="mt-1 text-xs text-[#176B87]">Berat yang ditagihkan: {pricing.billed.toFixed(2)} kg</Text><Text className="mt-2 text-sm font-extrabold text-[#12566D]">{pricing.total === null ? 'Tarif tidak tersedia untuk rute/layanan ini' : formatRupiah(pricing.total)}</Text>{pricing.tariff ? <Text className="mt-1 text-[10px] text-[#176B87]">Perhitungan menggunakan tarif {formatRupiah(pricing.tariff.tariffPerKg)}/kg dan minimum {pricing.tariff.minWeightKg} kg.</Text> : null}</View></Panel>
         <Panel><SectionTitle title="4. Jadwal penjemputan" />{state.pickupSlots.filter(s => s.isActive && s.currentBookings < s.capacity).map(slot => <Pressable key={slot.id} onPress={() => setSlotId(slot.id)} className="mb-2 flex-row items-center justify-between rounded-xl border p-3" style={{ borderColor: slotId === slot.id ? palette.primary : palette.border, backgroundColor: slotId === slot.id ? '#EAF3F6' : '#FFFFFF' }}><View><Text className="text-sm font-bold text-[#102A43]">{slot.date}</Text><Text className="mt-1 text-xs text-[#627D98]">{slot.startTime} – {slot.endTime} · Sisa {slot.capacity - slot.currentBookings} slot</Text></View><Text className="font-bold text-[#176B87]">{slotId === slot.id ? 'Dipilih ✓' : 'Pilih'}</Text></Pressable>)}{state.pickupSlots.filter(s => s.isActive && s.currentBookings < s.capacity).length === 0 ? <Text className="text-xs text-[#C43D4B]">Tidak ada slot tersedia.</Text> : null}</Panel>
         <AppButton title="Konfirmasi & buat pesanan" onPress={createShipment} testID="shipment-submit" />
       </> : null}
@@ -204,7 +224,7 @@ export default function CustomerDashboard() {
       </> : null}
       {tab === 'profile' ? <>
         <AppHeader title="Profil saya" subtitle="Informasi akun dan alamat tersimpan." />
-        <Panel><View className="mb-3 h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3F6]"><Text className="text-xl font-extrabold text-[#176B87]">{customer.name.slice(0, 1).toUpperCase()}</Text></View><Text className="text-lg font-extrabold text-[#102A43]">{customer.name}</Text><Text className="mt-1 text-sm text-[#627D98]">{customer.email}</Text><Text className="mt-1 text-sm text-[#627D98]">{customer.phone}</Text></Panel>
+        <Panel><View className="mb-3 h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3F6]"><Text className="text-xl font-extrabold text-[#176B87]">{customer.name.slice(0, 1).toUpperCase()}</Text></View><Text className="text-lg font-extrabold text-[#102A43]">{customer.name}</Text><Text className="mt-1 text-sm text-[#627D98]">{customer.email}</Text><Text className="mt-1 text-sm text-[#627D98]">{customer.phone}</Text><View className="mt-4 flex-row gap-2"><View className="flex-1"><AppButton title="Ubah profil" compact variant="secondary" onPress={openProfileEditor} testID="customer-edit-profile" /></View><View className="flex-1"><AppButton title="Reset password" compact variant="secondary" onPress={() => router.push('/auth/reset-password')} testID="customer-reset-password" /></View></View></Panel>
         <SectionTitle title="Buku alamat" action={<Pressable onPress={() => openAddress()}><Text className="text-xs font-bold text-[#176B87]">+ Tambah</Text></Pressable>} />
         {state.addresses.filter(a => a.customerId === customer.id).map(address => <Panel key={address.id}><View className="flex-row items-center justify-between"><Text className="font-bold text-[#102A43]">{address.label}</Text>{address.isDefault ? <Pill label="Utama" tone="success" /> : null}</View><Text className="mt-2 text-sm text-[#334E68]">{address.recipientName} · {address.phone}</Text><Text className="mt-1 text-xs text-[#627D98]">{address.fullAddress}, {address.cityName} {address.postalCode}</Text><View className="mt-3 flex-row flex-wrap gap-2"><View className="flex-1"><AppButton compact title="Ubah" variant="secondary" onPress={() => openAddress(address)} /></View>{!address.isDefault ? <View className="flex-1"><AppButton compact title="Jadikan utama" variant="secondary" onPress={() => { state.addresses.filter(a => a.customerId === customer.id).forEach(a => dispatch({ type: 'UPDATE_ADDRESS', payload: { ...a, isDefault: a.id === address.id } })); }} /></View> : null}<View className="flex-1"><AppButton compact title="Hapus" variant="danger" onPress={() => askConfirmation('Hapus alamat?', `Alamat ${address.label} akan dihapus dari daftar alamat demo.`, () => dispatch({ type: 'DELETE_ADDRESS', payload: address.id }))} /></View></View></Panel>)}
         <Panel><SectionTitle title="Penghapusan akun" /><Text className="mb-3 text-xs leading-5 text-[#627D98]">Kamu dapat mengajukan permintaan penghapusan akun. Admin akan meninjau permintaan tersebut.</Text><AppButton title="Ajukan penghapusan akun" variant="danger" onPress={() => setModal('delete')} /></Panel>
@@ -214,10 +234,11 @@ export default function CustomerDashboard() {
     </AppScreen></View>
     <BottomNav tabs={tabs} active={tab} onChange={next => { navigateTab(next); setDetailId(null); setProofPreviewVisible(false); }} />
     <Modal visible={modal !== null} transparent animationType="slide" onRequestClose={() => setModal(null)}><View className="flex-1 justify-end bg-black/40"><View className="rounded-t-3xl bg-[#F4F7FA] p-5"><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold text-[#102A43]">{modal === 'address' ? editingAddress ? 'Ubah alamat' : 'Tambah alamat' : modal === 'cancel' ? 'Pembatalan pesanan' : 'Penghapusan akun'}</Text><Pressable onPress={() => setModal(null)}><Text className="font-bold text-[#627D98]">Tutup</Text></Pressable></View>
-      {modal === 'address' ? <><Field label="Label alamat" value={addressLabel} onChangeText={setAddressLabel} /><Field label="Nama penerima" value={addressName} onChangeText={setAddressName} /><Field label="Nomor telepon" value={addressPhone} onChangeText={setAddressPhone} keyboardType="phone-pad" /><Field label="Kota" value={addressCity} onChangeText={setAddressCity} /><Field label="Kode pos" value={postal} onChangeText={setPostal} keyboardType="numeric" /><Field label="Alamat lengkap" value={fullAddress} onChangeText={setFullAddress} multiline /><AppButton title="Simpan alamat" onPress={saveAddress} /></> : null}
+      {modal === 'address' ? <><Field label="Label alamat" value={addressLabel} onChangeText={setAddressLabel} placeholder="Contoh: Rumah / Kantor" /><Field label="Nama penerima" value={addressName} onChangeText={setAddressName} placeholder="Contoh: Budi Santoso" /><Field label="Nomor telepon" value={addressPhone} onChangeText={setAddressPhone} placeholder="Contoh: 081234567890" keyboardType="phone-pad" /><Field label="Kota" value={addressCity} onChangeText={setAddressCity} placeholder="Contoh: Jakarta" /><Field label="Kode pos" value={postal} onChangeText={setPostal} placeholder="Contoh: 12190" keyboardType="numeric" /><Field label="Alamat lengkap" value={fullAddress} onChangeText={setFullAddress} placeholder="Contoh: Jl. Sudirman No. 10" multiline /><AppButton title="Simpan alamat" onPress={saveAddress} /></> : null}
       {modal === 'cancel' ? <><Text className="mb-3 text-xs leading-5 text-[#627D98]">Pembatalan hanya dapat dilakukan sebelum paket dijemput. Setelah paket dijemput, hubungi Admin.</Text><Field label="Alasan pembatalan" value={reason} onChangeText={setReason} multiline /><AppButton title="Kirim pembatalan" variant="danger" onPress={submitCancel} /></> : null}
       {modal === 'delete' ? <><Text className="mb-3 text-xs leading-5 text-[#627D98]">Permintaan akan dikirim kepada Admin untuk ditinjau.</Text><Field label="Alasan penghapusan" value={deleteReason} onChangeText={setDeleteReason} multiline /><AppButton title="Kirim permintaan" variant="danger" onPress={submitDeletion} /></> : null}
     </View></View></Modal>
+    <Modal visible={profileModalVisible} transparent animationType="slide" onRequestClose={() => setProfileModalVisible(false)}><View className="flex-1 justify-end bg-black/40"><View className="rounded-t-3xl bg-[#F4F7FA] p-5"><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold text-[#102A43]">Ubah profil Customer</Text><Pressable onPress={() => setProfileModalVisible(false)}><Text className="font-bold text-[#627D98]">Tutup</Text></Pressable></View><Field label="Nama lengkap" value={profileName} onChangeText={setProfileName} placeholder="Masukkan nama lengkap" /><Field label="Email" value={profileEmail} onChangeText={setProfileEmail} placeholder="nama@email.com" keyboardType="email-address" /><Field label="Nomor telepon" value={profilePhone} onChangeText={setProfilePhone} placeholder="08xxxxxxxxxx" keyboardType="phone-pad" /><AppButton title="Simpan perubahan profil" onPress={saveCustomerProfile} testID="customer-save-profile" /></View></View></Modal>
     <PhotoPreviewModal visible={proofPreviewVisible} uri={detail?.proof?.photoUri || null} uris={detail?.proof?.photoUris} caption={detail?.proof ? `Diterima oleh ${detail.proof.recipientName}` : undefined} onClose={() => setProofPreviewVisible(false)} />
     <ConfirmDialog visible={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} confirmText={confirmDialog?.confirmText} variant={confirmDialog?.variant} onCancel={() => setConfirmDialog(null)} onConfirm={() => { const action = confirmDialog?.onConfirm; setConfirmDialog(null); action?.(); }} testID="customer-confirm-dialog" />
     <ConfirmDialog visible={logoutDialogVisible} title="Keluar dari akun?" message="Kamu akan keluar dari sesi Customer dan kembali ke halaman preview peran." confirmText="Ya, logout" variant="danger" onCancel={() => setLogoutDialogVisible(false)} onConfirm={confirmLogout} testID="customer-logout-confirm" />

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useReducer } from 'react';
 import {
   AdminProfile, CustomerProfile, CourierProfile, City, Address, ServiceType,
-  Tariff, PickupSlot, Shipment, ShipmentStatus, AccountDeletionRequest, DeliveryProof,
+  Tariff, PickupSlot, Shipment, ShipmentStatus, AccountDeletionRequest, DeliveryProof, CourierProfileChangeRequest,
 } from '../types';
 import {
   mockAdmin, mockCustomers, mockCouriers, mockCities, mockAddresses,
@@ -11,6 +11,7 @@ import {
 export type AppUser = AdminProfile | CustomerProfile | CourierProfile;
 export interface AppState {
   currentUser: AppUser | null;
+  admins: AdminProfile[];
   customers: CustomerProfile[];
   couriers: CourierProfile[];
   cities: City[];
@@ -20,11 +21,20 @@ export interface AppState {
   pickupSlots: PickupSlot[];
   shipments: Shipment[];
   deletionRequests: AccountDeletionRequest[];
+  courierProfileChangeRequests: CourierProfileChangeRequest[];
+  demoPasswords: Record<string, string>;
   notification: { message: string; type: 'success' | 'error' | 'info' } | null;
 }
 
 export type Action =
   | { type: 'SET_CURRENT_USER'; payload: AppUser | null }
+  | { type: 'RESET_DEMO_PASSWORD'; payload: { userId: string; password: string } }
+  | { type: 'UPDATE_CUSTOMER_PROFILE'; payload: CustomerProfile }
+  | { type: 'UPDATE_ADMIN_PROFILE'; payload: AdminProfile }
+  | { type: 'UPDATE_COURIER_PROFILE'; payload: CourierProfile }
+  | { type: 'VERIFY_COURIER'; payload: { courierId: string } }
+  | { type: 'SUBMIT_COURIER_PROFILE_CHANGE_REQUEST'; payload: CourierProfileChangeRequest }
+  | { type: 'REVIEW_COURIER_PROFILE_CHANGE_REQUEST'; payload: { requestId: string; status: 'APPROVED' | 'REJECTED' } }
   | { type: 'CREATE_CUSTOMER'; payload: CustomerProfile }
   | { type: 'CREATE_SHIPMENT'; payload: Shipment }
   | { type: 'VERIFY_SHIPMENT'; payload: { shipmentId: string } }
@@ -68,6 +78,7 @@ const historyEntry = (shipmentId: string, status: ShipmentStatus, note: string, 
 
 const initialState: AppState = {
   currentUser: mockCustomers[0],
+  admins: [mockAdmin],
   customers: mockCustomers,
   couriers: mockCouriers,
   cities: mockCities,
@@ -77,12 +88,81 @@ const initialState: AppState = {
   pickupSlots: mockPickupSlots,
   shipments: mockShipments,
   deletionRequests: mockDeletionRequests,
+  courierProfileChangeRequests: [],
+  demoPasswords: {},
   notification: null,
 };
 
 const appReducer = (state: AppState, action: Action): AppState => {
   switch (action.type) {
     case 'SET_CURRENT_USER': return { ...state, currentUser: action.payload };
+    case 'RESET_DEMO_PASSWORD': return { ...state, demoPasswords: { ...state.demoPasswords, [action.payload.userId]: action.payload.password }, notification: { message: 'Password demo berhasil diperbarui pada sesi ini.', type: 'success' } };
+    case 'UPDATE_CUSTOMER_PROFILE': return {
+      ...state,
+      customers: state.customers.map(customer => customer.id === action.payload.id ? action.payload : customer),
+      currentUser: state.currentUser?.id === action.payload.id ? action.payload : state.currentUser,
+      notification: { message: 'Profil Customer berhasil diperbarui.', type: 'success' },
+    };
+    case 'UPDATE_ADMIN_PROFILE': return {
+      ...state,
+      admins: state.admins.map(admin => admin.id === action.payload.id ? action.payload : admin),
+      currentUser: state.currentUser?.id === action.payload.id ? action.payload : state.currentUser,
+      notification: { message: 'Profil Admin berhasil diperbarui.', type: 'success' },
+    };
+    case 'UPDATE_COURIER_PROFILE': {
+      const currentCourier = state.couriers.find(courier => courier.id === action.payload.id);
+      if (!currentCourier || currentCourier.isVerified !== false) {
+        return { ...state, notification: { message: 'Profil kurir sudah diverifikasi dan hanya dapat diubah melalui persetujuan Admin.', type: 'error' } };
+      }
+      return {
+        ...state,
+        couriers: state.couriers.map(courier => courier.id === action.payload.id ? action.payload : courier),
+        currentUser: state.currentUser?.id === action.payload.id ? action.payload : state.currentUser,
+        notification: { message: 'Profil kurir berhasil diperbarui sebelum verifikasi.', type: 'success' },
+      };
+    }
+    case 'VERIFY_COURIER': {
+      const courier = state.couriers.find(item => item.id === action.payload.courierId);
+      if (!courier) return { ...state, notification: { message: 'Akun kurir tidak ditemukan.', type: 'error' } };
+      return {
+        ...state,
+        couriers: state.couriers.map(item => item.id === courier.id ? { ...item, isVerified: true } : item),
+        currentUser: state.currentUser?.id === courier.id ? { ...courier, isVerified: true } : state.currentUser,
+        notification: { message: `Akun ${courier.name} berhasil diverifikasi. Perubahan data selanjutnya harus melalui Admin.`, type: 'success' },
+      };
+    }
+    case 'SUBMIT_COURIER_PROFILE_CHANGE_REQUEST': {
+      const courier = state.couriers.find(item => item.id === action.payload.courierId);
+      if (!courier || courier.isVerified !== true) {
+        return { ...state, notification: { message: 'Pengajuan hanya tersedia untuk akun kurir yang sudah diverifikasi.', type: 'error' } };
+      }
+      if (state.courierProfileChangeRequests.some(request => request.courierId === courier.id && request.status === 'PENDING')) {
+        return { ...state, notification: { message: 'Masih ada pengajuan perubahan profil yang menunggu tinjauan Admin.', type: 'error' } };
+      }
+      return {
+        ...state,
+        courierProfileChangeRequests: [action.payload, ...state.courierProfileChangeRequests],
+        notification: { message: 'Pengajuan perubahan profil berhasil dikirim kepada Admin.', type: 'success' },
+      };
+    }
+    case 'REVIEW_COURIER_PROFILE_CHANGE_REQUEST': {
+      const request = state.courierProfileChangeRequests.find(item => item.id === action.payload.requestId);
+      if (!request || request.status !== 'PENDING') {
+        return { ...state, notification: { message: 'Pengajuan ini sudah ditinjau atau tidak ditemukan.', type: 'error' } };
+      }
+      const couriers = action.payload.status === 'APPROVED'
+        ? state.couriers.map(courier => courier.id === request.courierId ? { ...courier, ...request.requestedData, isVerified: true } : courier)
+        : state.couriers;
+      const updatedCourier = couriers.find(courier => courier.id === request.courierId);
+      return {
+        ...state,
+        couriers,
+        currentUser: updatedCourier && state.currentUser?.id === updatedCourier.id ? updatedCourier : state.currentUser,
+        courierProfileChangeRequests: state.courierProfileChangeRequests.map(item => item.id === request.id
+          ? { ...item, status: action.payload.status, reviewedAt: now() } : item),
+        notification: { message: action.payload.status === 'APPROVED' ? 'Pengajuan perubahan profil kurir disetujui dan data diperbarui.' : 'Pengajuan perubahan profil kurir ditolak.', type: action.payload.status === 'APPROVED' ? 'success' : 'info' },
+      };
+    }
     case 'CREATE_CUSTOMER': return { ...state, customers: [...state.customers, action.payload], currentUser: action.payload, notification: { message: 'Akun demo berhasil dibuat.', type: 'success' } };
     case 'CREATE_SHIPMENT': {
       const slot = state.pickupSlots.find(s => s.id === action.payload.pickupSlotId);

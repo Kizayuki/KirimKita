@@ -14,6 +14,7 @@ Repository ini berisi **prototipe UI/MVP dengan data simulasi (mock data) lokal*
 - [Menjalankan di Emulator Android](#menjalankan-di-emulator-android)
 - [Akun Demo](#akun-demo)
 - [Alur Pengiriman](#alur-pengiriman)
+- [Profil dan Reset Password](#profil-dan-reset-password)
 - [Struktur Proyek](#struktur-proyek)
 - [Aturan dan Perhitungan](#aturan-dan-perhitungan)
 - [Pemeriksaan dan Pemecahan Masalah](#pemeriksaan-dan-pemecahan-masalah)
@@ -32,7 +33,9 @@ Repository ini berisi **prototipe UI/MVP dengan data simulasi (mock data) lokal*
 - Membuka detail pesanan dari halaman Beranda, Lacak, dan Riwayat.
 - Melihat foto bukti pengiriman untuk paket yang telah terkirim.
 - Melihat riwayat pengiriman dan membatalkan pesanan yang masih memenuhi ketentuan sebelum paket dijemput, dengan menyertakan alasan pembatalan.
-- Menambah, mengubah, dan menghapus alamat tersimpan.
+- Mengubah nama, email, dan nomor telepon pada profil sendiri.
+- Mengatur ulang password akun demo dari halaman profil (tersimpan sementara pada sesi aplikasi).
+- Menambah, mengubah, dan menghapus alamat tersimpan; formulir alamat baru dibuka dalam keadaan kosong.
 - Mengajukan permintaan penghapusan akun (masih berupa simulasi lokal).
 
 ### Admin
@@ -42,6 +45,9 @@ Repository ini berisi **prototipe UI/MVP dengan data simulasi (mock data) lokal*
 - Memverifikasi pesanan yang memenuhi persyaratan.
 - Menugaskan kurir untuk pesanan.
 - Mengelola data kota, tarif, jenis layanan, dan akun kurir melalui operasi CRUD lokal.
+- Mengubah profil Admin sendiri dan membuka halaman reset password.
+- Memverifikasi akun kurir baru. Setelah diverifikasi, data kurir tidak dapat diubah sendiri oleh kurir.
+- Memeriksa, menyetujui, atau menolak pengajuan perubahan profil kurir. Persetujuan akan menerapkan data baru pada akun kurir.
 - Memeriksa serta menyetujui atau menolak permintaan penghapusan akun.
 - Melihat ringkasan transaksi dan riwayat transaksi.
 - Memastikan penugasan kurir terkunci setelah kurir ditetapkan. Admin tidak dapat mengganti kurir kecuali kurir yang ditugaskan membatalkan tugas yang masih memenuhi ketentuan.
@@ -50,8 +56,12 @@ Repository ini berisi **prototipe UI/MVP dengan data simulasi (mock data) lokal*
 
 - Melihat daftar tugas pengiriman yang ditugaskan beserta detail tugas.
 - Melihat tugas yang telah diselesaikan melalui halaman riwayat.
+- Mengubah profil sendiri secara langsung sebelum akun diverifikasi Admin.
+- Setelah diverifikasi, mengajukan perubahan nama, email, nomor telepon, kendaraan, atau nomor polisi untuk ditinjau Admin.
+- Mengatur ulang password akun demo dari halaman profil.
 - Memperbarui status pengiriman sesuai urutan proses yang ditentukan.
 - Membatalkan tugas baru yang masih memenuhi ketentuan, sebelum proses penjemputan atau pengiriman berjalan.
+- Mengisi data pengirim dan penerima secara manual pada formulir pesanan; teks contoh hanya menjadi placeholder dan bukan data awal.
 - Mengambil foto menggunakan kamera atau memilih foto dari galeri tanpa diwajibkan melakukan pemotongan gambar (crop).
 - Mengisi informasi penerima dan mengirimkan bukti pengiriman untuk menyelesaikan pesanan.
 - Menambahkan maksimal lima foto bukti untuk setiap pengiriman; foto dapat diambil satu per satu melalui kamera atau dipilih sekaligus dari galeri.
@@ -164,7 +174,7 @@ Akun demo berikut tersedia di mock data proyek saat ini:
 | Courier | `joko@kirimkita.com` |
 | Courier | `agus@kirimkita.com` |
 
-Untuk masuk menggunakan akun demo, buka tombol masuk pada halaman awal atau pilih salah satu kartu preview role. Pada halaman masuk, masukkan salah satu email di atas dan **kata sandi apa pun yang tidak kosong**. Kata sandi belum diverifikasi oleh server. Aplikasi hanya mencocokkan email dengan akun yang tersedia di mock data lokal.
+Untuk masuk menggunakan akun demo, buka tombol masuk pada halaman awal atau pilih salah satu kartu preview role. Jika password akun belum pernah diubah, masukkan kata sandi apa pun yang tidak kosong. Jika password sudah diatur ulang melalui halaman profil, gunakan password terakhir yang dibuat. Pengecekan password tersebut hanya disimpan pada state lokal selama sesi aplikasi; belum ada verifikasi server atau penyimpanan permanen.
 
 Pendaftaran pelanggan baru juga masih berupa simulasi lokal. Data yang dibuat selama sesi penggunaan aplikasi tidak dikirim ke layanan remote atau database persisten.
 
@@ -179,13 +189,21 @@ Alur utama pengiriman paket yang dapat didemonstrasikan pada prototipe ini adala
 5. **Courier** mengambil atau memilih foto bukti pengiriman, mengisi informasi penerima, lalu mengonfirmasi penyelesaian pengiriman.
 6. **Customer** membuka halaman pelacakan untuk melihat status akhir pesanan dan foto bukti pengiriman.
 
+## Profil dan Reset Password
+
+- Customer dan Admin dapat mengubah nama, email, dan nomor telepon melalui halaman profil masing-masing.
+- Kurir baru yang belum diverifikasi Admin dapat memperbarui data profilnya sendiri.
+- Setelah Admin memverifikasi akun, Kurir hanya dapat mengajukan perubahan data. Admin meninjau pengajuan tersebut pada menu **Lainnya** dan dapat menyetujui atau menolaknya. Jika disetujui, perubahan diterapkan ke profil Kurir.
+- Setiap role memiliki tombol **Reset password** yang membuka halaman pengaturan password baru.
+- Reset password saat ini menggunakan penyimpanan state lokal sementara. Password yang sudah diubah berlaku selama sesi aplikasi dan akan kembali ke kondisi awal jika aplikasi dimuat ulang. Implementasi autentikasi permanen membutuhkan backend.
+
 ## Struktur Proyek
 
 ```text
 KirimKita/
 ├── app/                         # Halaman dan rute Expo Router
 │   ├── admin/                   # Dashboard dan fitur operasional Admin
-│   ├── auth/                    # Login, pendaftaran, dan lupa kata sandi
+│   ├── auth/                    # Login, pendaftaran, lupa kata sandi, reset password
 │   ├── courier/                 # Dashboard, tugas, dan riwayat Kurir
 │   ├── customer/                # Dashboard dan alur pengiriman Customer
 │   ├── test/                    # Halaman pengujian UI dan tema

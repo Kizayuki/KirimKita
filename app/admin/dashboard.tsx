@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Modal, Pressable, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../../src/store/AppContext';
-import { City, CourierProfile, ServiceType, Tariff, Shipment } from '../../src/types';
+import { AdminProfile, City, CourierProfile, ServiceType, Tariff, Shipment } from '../../src/types';
 import {
   AppScreen, AppHeader, AppButton, Panel, StatCard, SectionTitle, Pill, BottomNav,
   Field, ChoiceChips, Divider, PhotoPreviewModal, ConfirmDialog, MessageDialog, formatRupiah, statusLabel, statusTone, palette,
@@ -58,6 +58,10 @@ export default function AdminDashboard() {
   const [courierPhone, setCourierPhone] = useState('');
   const [vehicle, setVehicle] = useState('Motor');
   const [plate, setPlate] = useState('');
+  const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [profileName, setProfileName] = useState('');
+  const [profileEmail, setProfileEmail] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
 
   const admin = state.currentUser?.role === 'admin' ? state.currentUser : null;
   const orders = state.shipments;
@@ -114,9 +118,21 @@ export default function AdminDashboard() {
 
   const addCourier = () => {
     if (!courierName.trim() || !courierEmail.trim() || !courierPhone.trim() || !plate.trim()) { showMessage('Data belum lengkap', 'Lengkapi identitas kurir, nomor telepon, dan plat kendaraan.'); return; }
-    const newCourier: CourierProfile = { id: editingCourier?.id || id('cour'), name: courierName.trim(), email: courierEmail.trim(), phone: courierPhone.trim(), role: 'courier', vehicleType: vehicle, plateNumber: plate.trim(), isAvailable: editingCourier?.isAvailable ?? true };
+    const newCourier: CourierProfile = { id: editingCourier?.id || id('cour'), name: courierName.trim(), email: courierEmail.trim().toLowerCase(), phone: courierPhone.trim(), role: 'courier', vehicleType: vehicle, plateNumber: plate.trim(), isAvailable: editingCourier?.isAvailable ?? true, isVerified: editingCourier ? (editingCourier.isVerified ?? true) : false };
     dispatch({ type: editingCourier ? 'UPDATE_COURIER' : 'ADD_COURIER', payload: newCourier });
     setCourierName(''); setCourierEmail(''); setCourierPhone(''); setPlate(''); setEditingCourier(null); setModal(null);
+  };
+  const openAdminProfileEditor = () => {
+    if (!admin) return;
+    setProfileName(admin.name); setProfileEmail(admin.email); setProfilePhone(admin.phone); setProfileModalVisible(true);
+  };
+  const saveAdminProfile = () => {
+    if (!admin || !profileName.trim() || !/^\S+@\S+\.\S+$/.test(profileEmail.trim()) || !profilePhone.trim()) {
+      showMessage('Periksa data profil', 'Nama dan nomor telepon wajib diisi, serta email harus menggunakan format yang benar.'); return;
+    }
+    const updated: AdminProfile = { ...admin, name: profileName.trim(), email: profileEmail.trim().toLowerCase(), phone: profilePhone.trim() };
+    dispatch({ type: 'UPDATE_ADMIN_PROFILE', payload: updated });
+    setProfileModalVisible(false);
   };
   const logout = () => setLogoutDialogVisible(true);
   const confirmLogout = () => {
@@ -134,6 +150,7 @@ export default function AdminDashboard() {
       if (messageDialog) { dismissMessage(); return true; }
       if (confirmDialog) { setConfirmDialog(null); return true; }
       if (logoutDialogVisible) { setLogoutDialogVisible(false); return true; }
+      if (profileModalVisible) { setProfileModalVisible(false); return true; }
       if (modal !== null) { setModal(null); return true; }
       if (proofPreviewVisible) { setProofPreviewVisible(false); return true; }
       if (selectedId) { setSelectedId(null); return true; }
@@ -143,7 +160,7 @@ export default function AdminDashboard() {
       return true;
     });
     return () => subscription.remove();
-  }, [messageDialog, confirmDialog, logoutDialogVisible, modal, proofPreviewVisible, selectedId, tab]);
+  }, [messageDialog, confirmDialog, logoutDialogVisible, modal, profileModalVisible, proofPreviewVisible, selectedId, tab]);
 
 
   if (!admin) {
@@ -242,8 +259,8 @@ export default function AdminDashboard() {
           <AppHeader title="Manajemen kurir" subtitle="Kelola akun dan ketersediaan kurir." />
           <AppButton title="+ Tambah akun kurir" onPress={openAddCourier} testID="admin-add-courier" />
           {state.couriers.map(courier => <Panel key={courier.id}>
-            <View className="flex-row items-center justify-between"><View className="flex-1"><Text className="font-bold text-[#102A43]">{courier.name}</Text><Text className="mt-1 text-xs text-[#627D98]">{courier.email} · {courier.phone}</Text><Text className="mt-1 text-xs text-[#627D98]">{courier.vehicleType} · {courier.plateNumber}</Text></View><Pill label={courier.isAvailable ? 'Tersedia' : 'Tidak aktif'} tone={courier.isAvailable ? 'success' : 'neutral'} /></View>
-            <View className="mt-3 flex-row flex-wrap gap-2"><View className="flex-1"><AppButton compact title="Ubah data" variant="secondary" onPress={() => openEditCourier(courier)} /></View><View className="flex-1"><AppButton compact title={courier.isAvailable ? 'Nonaktifkan' : 'Aktifkan'} variant="secondary" onPress={() => dispatch({ type: 'UPDATE_COURIER', payload: { ...courier, isAvailable: !courier.isAvailable } })} /></View><View className="flex-1"><AppButton compact title="Hapus" variant="danger" onPress={() => askConfirmation('Hapus akun kurir?', `Akun ${courier.name} akan dihapus dari demo.`, () => dispatch({ type: 'DELETE_COURIER', payload: courier.id }))} /></View></View>
+            <View className="flex-row items-center justify-between"><View className="flex-1"><Text className="font-bold text-[#102A43]">{courier.name}</Text><Text className="mt-1 text-xs text-[#627D98]">{courier.email} · {courier.phone}</Text><Text className="mt-1 text-xs text-[#627D98]">{courier.vehicleType} · {courier.plateNumber}</Text><View className="mt-2"><Pill label={courier.isVerified === false ? 'Belum diverifikasi' : 'Terverifikasi'} tone={courier.isVerified === false ? 'warning' : 'success'} /></View></View><Pill label={courier.isAvailable ? 'Tersedia' : 'Tidak aktif'} tone={courier.isAvailable ? 'success' : 'neutral'} /></View>
+            <View className="mt-3 flex-row flex-wrap gap-2"><View className="flex-1"><AppButton compact title="Ubah data" variant="secondary" onPress={() => openEditCourier(courier)} /></View>{courier.isVerified === false ? <View className="flex-1"><AppButton compact title="Verifikasi" onPress={() => askConfirmation('Verifikasi akun kurir?', `Verifikasi akun ${courier.name}? Setelah diverifikasi, kurir tidak dapat mengubah data sendiri dan harus mengajukan perubahan kepada Admin.`, () => dispatch({ type: 'VERIFY_COURIER', payload: { courierId: courier.id } }), 'Ya, verifikasi', 'primary')} /></View> : null}<View className="flex-1"><AppButton compact title={courier.isAvailable ? 'Nonaktifkan' : 'Aktifkan'} variant="secondary" onPress={() => dispatch({ type: 'UPDATE_COURIER', payload: { ...courier, isAvailable: !courier.isAvailable } })} /></View><View className="flex-1"><AppButton compact title="Hapus" variant="danger" onPress={() => askConfirmation('Hapus akun kurir?', `Akun ${courier.name} akan dihapus dari demo.`, () => dispatch({ type: 'DELETE_COURIER', payload: courier.id }))} /></View></View>
           </Panel>)}
         </> : null}
         {tab === 'more' ? <>
@@ -255,7 +272,10 @@ export default function AdminDashboard() {
             <View className="mb-2 flex-row items-center justify-between"><Text className="text-sm font-bold text-[#102A43]">Total nilai pesanan</Text><Text className="text-sm font-extrabold text-[#176B87]">{formatRupiah(orders.filter(s => s.status !== 'DIBATALKAN').reduce((sum, s) => sum + s.totalCost, 0))}</Text></View>
             {orders.map(order => <View key={`trx-${order.id}`} className="border-t border-[#E3EAF0] py-2"><View className="flex-row items-center justify-between"><Text className="text-xs font-bold text-[#102A43]">{order.trackingNumber}</Text><Text className="text-xs font-bold text-[#176B87]">{formatRupiah(order.totalCost)}</Text></View><Text className="mt-1 text-[10px] text-[#627D98]">{order.customerName} · {statusLabel(order.status)}</Text></View>)}
           </Panel>
-          <Panel><Text className="font-bold text-[#102A43]">{admin.name}</Text><Text className="mt-1 text-xs text-[#627D98]">{admin.email} · {admin.employeeCode}</Text><Divider /><Text className="text-xs leading-5 text-[#627D98]">Mode demo: seluruh data tersimpan sementara di memori aplikasi. Perubahan akan kembali ke data awal ketika aplikasi dimuat ulang.</Text><View className="mt-3"><AppButton title="Keluar dari akun demo" variant="danger" onPress={logout} testID="admin-logout" /></View></Panel>
+          <SectionTitle title="Pengajuan perubahan profil kurir" />
+          {state.courierProfileChangeRequests.length === 0 ? <Panel><Text className="text-sm text-[#627D98]">Belum ada pengajuan perubahan data dari kurir.</Text></Panel> : state.courierProfileChangeRequests.map(request => <Panel key={request.id}><View className="flex-row items-center justify-between"><Text className="font-bold text-[#102A43]">{request.courierName}</Text><Pill label={request.status === 'PENDING' ? 'Menunggu' : request.status === 'APPROVED' ? 'Disetujui' : 'Ditolak'} tone={request.status === 'PENDING' ? 'warning' : request.status === 'APPROVED' ? 'success' : 'danger'} /></View><Text className="mt-2 text-xs text-[#627D98]">Alasan: {request.reason}</Text><View className="mt-3 rounded-xl bg-[#F4F7FA] p-3"><Text className="text-xs font-bold text-[#334E68]">Data yang diajukan</Text><Text className="mt-1 text-xs leading-5 text-[#627D98]">Nama: {request.requestedData.name}{'\n'}Email: {request.requestedData.email}{'\n'}Telepon: {request.requestedData.phone}{'\n'}Kendaraan: {request.requestedData.vehicleType}{'\n'}Nomor polisi: {request.requestedData.plateNumber}</Text></View>{request.status === 'PENDING' ? <View className="mt-3 flex-row gap-2"><View className="flex-1"><AppButton compact title="Setujui perubahan" onPress={() => askConfirmation('Setujui perubahan profil?', `Data profil ${request.courierName} akan diperbarui sesuai pengajuan.`, () => dispatch({ type: 'REVIEW_COURIER_PROFILE_CHANGE_REQUEST', payload: { requestId: request.id, status: 'APPROVED' } }), 'Ya, setujui', 'primary')} /></View><View className="flex-1"><AppButton compact title="Tolak" variant="danger" onPress={() => askConfirmation('Tolak pengajuan?', `Pengajuan perubahan profil ${request.courierName} akan ditolak.`, () => dispatch({ type: 'REVIEW_COURIER_PROFILE_CHANGE_REQUEST', payload: { requestId: request.id, status: 'REJECTED' } }))} /></View></View> : null}</Panel>)}
+          <SectionTitle title="Profil Admin" />
+          <Panel><Text className="font-bold text-[#102A43]">{admin.name}</Text><Text className="mt-1 text-xs text-[#627D98]">{admin.email} · {admin.phone} · {admin.employeeCode}</Text><View className="mt-3 flex-row gap-2"><View className="flex-1"><AppButton title="Ubah profil" compact variant="secondary" onPress={openAdminProfileEditor} testID="admin-edit-profile" /></View><View className="flex-1"><AppButton title="Reset password" compact variant="secondary" onPress={() => router.push('/auth/reset-password')} testID="admin-reset-password" /></View></View><Divider /><Text className="text-xs leading-5 text-[#627D98]">Mode demo: seluruh data tersimpan sementara di memori aplikasi. Perubahan akan kembali ke data awal ketika aplikasi dimuat ulang.</Text><View className="mt-3"><AppButton title="Keluar dari akun demo" variant="danger" onPress={logout} testID="admin-logout" /></View></Panel>
         </> : null}
         </>}
       </AppScreen>
@@ -271,6 +291,7 @@ export default function AdminDashboard() {
         {modal === 'courier' ? <><Field label="Nama kurir" value={courierName} onChangeText={setCourierName} /><Field label="Email" value={courierEmail} onChangeText={setCourierEmail} keyboardType="email-address" /><Field label="Nomor telepon" value={courierPhone} onChangeText={setCourierPhone} keyboardType="phone-pad" /><ChoiceChips label="Kendaraan" value={vehicle} onChange={setVehicle} options={[{ label: 'Motor', value: 'Motor' }, { label: 'Mobil', value: 'Mobil' }, { label: 'Van', value: 'Van' }]} /><Field label="Nomor polisi" value={plate} onChangeText={setPlate} /><AppButton title="Simpan akun kurir" onPress={addCourier} /></> : null}
       </View></View>
     </Modal>
+    <Modal visible={profileModalVisible} transparent animationType="slide" onRequestClose={() => setProfileModalVisible(false)}><View className="flex-1 justify-end bg-black/40"><View className="rounded-t-3xl bg-[#F4F7FA] p-5"><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold text-[#102A43]">Ubah profil Admin</Text><Pressable onPress={() => setProfileModalVisible(false)}><Text className="font-bold text-[#627D98]">Tutup</Text></Pressable></View><Field label="Nama lengkap" value={profileName} onChangeText={setProfileName} placeholder="Masukkan nama lengkap" /><Field label="Email" value={profileEmail} onChangeText={setProfileEmail} placeholder="nama@email.com" keyboardType="email-address" /><Field label="Nomor telepon" value={profilePhone} onChangeText={setProfilePhone} placeholder="08xxxxxxxxxx" keyboardType="phone-pad" /><AppButton title="Simpan perubahan profil" onPress={saveAdminProfile} testID="admin-save-profile" /></View></View></Modal>
     <PhotoPreviewModal visible={proofPreviewVisible} uri={selectedOrder?.proof?.photoUri || null} uris={selectedOrder?.proof?.photoUris} caption={selectedOrder?.proof ? `Diterima oleh ${selectedOrder.proof.recipientName}` : undefined} onClose={() => setProofPreviewVisible(false)} />
     <ConfirmDialog visible={!!confirmDialog} title={confirmDialog?.title || ''} message={confirmDialog?.message || ''} confirmText={confirmDialog?.confirmText} variant={confirmDialog?.variant} onCancel={() => setConfirmDialog(null)} onConfirm={() => { const action = confirmDialog?.onConfirm; setConfirmDialog(null); action?.(); }} testID="admin-confirm-dialog" />
     <ConfirmDialog visible={logoutDialogVisible} title="Keluar dari akun?" message="Kamu akan keluar dari sesi Admin dan kembali ke halaman preview peran." confirmText="Ya, logout" variant="danger" onCancel={() => setLogoutDialogVisible(false)} onConfirm={confirmLogout} testID="admin-logout-confirm" />

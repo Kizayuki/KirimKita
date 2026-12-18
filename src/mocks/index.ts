@@ -48,7 +48,8 @@ export const mockCouriers: CourierProfile[] = [
     role: 'courier',
     vehicleType: 'Motorcycle',
     plateNumber: 'B 1234 XYZ',
-    isAvailable: true
+    isAvailable: true,
+    isVerified: true
   },
   {
     id: 'cour-2',
@@ -58,7 +59,8 @@ export const mockCouriers: CourierProfile[] = [
     role: 'courier',
     vehicleType: 'Van',
     plateNumber: 'B 5678 ABC',
-    isAvailable: true
+    isAvailable: true,
+    isVerified: true
   }
 ];
 

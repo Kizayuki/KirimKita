@@ -6,13 +6,7 @@ import GlobalNotification from '../src/components/GlobalNotification';
 function RootNavigator() {
   return (
     <>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F4F7FA' } }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="auth" />
-        <Stack.Screen name="customer" />
-        <Stack.Screen name="admin" />
-        <Stack.Screen name="courier" />
-      </Stack>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F4F7FA' } }} />
       <GlobalNotification />
     </>
   );

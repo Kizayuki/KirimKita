@@ -3,10 +3,10 @@ import { BackHandler, Image, Modal, Pressable, ScrollView, Text, View } from 're
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { useApp } from '../../src/store/AppContext';
-import { Shipment, ShipmentStatus } from '../../src/types';
+import { CourierProfile, CourierProfileChangeRequest, Shipment, ShipmentStatus } from '../../src/types';
 import {
   AppScreen, AppHeader, AppButton, Panel, StatCard, SectionTitle, Pill, BottomNav,
-  Field, Divider, PhotoPreviewModal, ConfirmDialog, MessageDialog, statusLabel, statusTone, palette,
+  Field, ChoiceChips, Divider, PhotoPreviewModal, ConfirmDialog, MessageDialog, statusLabel, statusTone, palette,
 } from '../../src/components/ui';
 
 const tabs = [
@@ -55,6 +55,14 @@ export default function CourierDashboard() {
   const MAX_PROOF_PHOTOS = 5;
   const [proofModal, setProofModal] = useState(false);
   const [proofPreviewVisible, setProofPreviewVisible] = useState(false);
+  const [profileEditVisible, setProfileEditVisible] = useState(false);
+  const [profileRequestVisible, setProfileRequestVisible] = useState(false);
+  const [profileName, setProfileName] = useState('');
+  const [profileEmail, setProfileEmail] = useState('');
+  const [profilePhone, setProfilePhone] = useState('');
+  const [profileVehicle, setProfileVehicle] = useState('Motor');
+  const [profilePlate, setProfilePlate] = useState('');
+  const [profileChangeReason, setProfileChangeReason] = useState('');
 
   const myTasks = useMemo(() => state.shipments.filter(s => s.assignedCourierId === courier.id && !['TERKIRIM', 'DIBATALKAN'].includes(s.status)), [state.shipments, courier.id]);
   const selected = state.shipments.find(s => s.id === selectedId && s.assignedCourierId === courier.id) || null;
@@ -112,6 +120,28 @@ export default function CourierDashboard() {
     dispatch({ type: 'ADD_DELIVERY_PROOF', payload: { shipmentId: selected.id, proof: { id: `proof-${Date.now()}`, shipmentId: selected.id, recipientName: recipient.trim(), notes: proofNotes.trim(), photoUri: photoUris[0], photoUris, timestamp: new Date().toISOString() } } });
     setProofModal(false); setPhotoUris([]); setRecipient(''); setProofNotes(''); setSelectedId(null);
   };
+  const openCourierProfileForm = (requestMode: boolean) => {
+    setProfileName(courier.name); setProfileEmail(courier.email); setProfilePhone(courier.phone);
+    setProfileVehicle(courier.vehicleType); setProfilePlate(courier.plateNumber); setProfileChangeReason('');
+    if (requestMode) setProfileRequestVisible(true); else setProfileEditVisible(true);
+  };
+  const validateCourierProfileFields = () => Boolean(profileName.trim() && /^\S+@\S+\.\S+$/.test(profileEmail.trim()) && profilePhone.trim() && profileVehicle.trim() && profilePlate.trim());
+  const saveUnverifiedCourierProfile = () => {
+    if (!validateCourierProfileFields()) { showMessage('Periksa data profil', 'Lengkapi nama, email yang valid, nomor telepon, jenis kendaraan, dan nomor polisi.'); return; }
+    const updated: CourierProfile = { ...courier, name: profileName.trim(), email: profileEmail.trim().toLowerCase(), phone: profilePhone.trim(), vehicleType: profileVehicle, plateNumber: profilePlate.trim(), isVerified: false };
+    dispatch({ type: 'UPDATE_COURIER_PROFILE', payload: updated });
+    setProfileEditVisible(false);
+  };
+  const submitCourierProfileRequest = () => {
+    if (!validateCourierProfileFields() || !profileChangeReason.trim()) { showMessage('Data pengajuan belum lengkap', 'Lengkapi seluruh data perubahan dan tuliskan alasan pengajuan.'); return; }
+    const request: CourierProfileChangeRequest = {
+      id: `courier-profile-${Date.now()}`, courierId: courier.id, courierName: courier.name,
+      requestedData: { name: profileName.trim(), email: profileEmail.trim().toLowerCase(), phone: profilePhone.trim(), vehicleType: profileVehicle, plateNumber: profilePlate.trim() },
+      reason: profileChangeReason.trim(), status: 'PENDING', createdAt: new Date().toISOString(),
+    };
+    dispatch({ type: 'SUBMIT_COURIER_PROFILE_CHANGE_REQUEST', payload: request });
+    setProfileRequestVisible(false);
+  };
   const logout = () => setLogoutDialogVisible(true);
   const confirmLogout = () => {
     setLogoutDialogVisible(false);
@@ -137,6 +167,8 @@ export default function CourierDashboard() {
       if (messageDialog) { dismissMessage(); return true; }
       if (confirmDialog) { setConfirmDialog(null); return true; }
       if (logoutDialogVisible) { setLogoutDialogVisible(false); return true; }
+      if (profileRequestVisible) { setProfileRequestVisible(false); return true; }
+      if (profileEditVisible) { setProfileEditVisible(false); return true; }
       if (proofModal) { setProofModal(false); return true; }
       if (proofPreviewVisible) { setProofPreviewVisible(false); return true; }
       if (selectedId) { setSelectedId(null); return true; }
@@ -146,7 +178,7 @@ export default function CourierDashboard() {
       return true;
     });
     return () => subscription.remove();
-  }, [messageDialog, confirmDialog, logoutDialogVisible, proofModal, proofPreviewVisible, selectedId, tab]);
+  }, [messageDialog, confirmDialog, logoutDialogVisible, proofModal, proofPreviewVisible, profileEditVisible, profileRequestVisible, selectedId, tab]);
 
 
   const taskCard = (shipment: Shipment) => <Pressable key={shipment.id} onPress={() => setSelectedId(shipment.id)} className="mb-3 rounded-2xl border border-[#E3EAF0] bg-white p-4"><View className="mb-2 flex-row items-center justify-between"><Text className="text-sm font-extrabold text-[#102A43]">{shipment.trackingNumber}</Text><Pill label={statusLabel(shipment.status)} tone={statusTone(shipment.status)} /></View><Text className="text-sm font-semibold text-[#334E68]">{shipment.originCity} → {shipment.destinationCity}</Text><Text className="mt-1 text-xs text-[#627D98]">Penerima: {shipment.recipientName}</Text><Text className="mt-2 text-xs font-bold text-[#176B87]">Lihat detail →</Text></Pressable>;
@@ -189,13 +221,17 @@ export default function CourierDashboard() {
       </> : null}
       {tab === 'profile' ? <>
         <AppHeader title="Profil kurir" subtitle="Informasi akun dan kendaraan." />
-        <Panel><View className="mb-3 h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3F6]"><Text className="text-xl font-extrabold text-[#176B87]">{courier.name.slice(0, 1)}</Text></View><Text className="text-lg font-extrabold text-[#102A43]">{courier.name}</Text><Text className="mt-1 text-sm text-[#627D98]">{courier.email}</Text><Text className="mt-1 text-sm text-[#627D98]">{courier.phone}</Text><Divider /><Text className="text-xs text-[#627D98]">Kendaraan</Text><Text className="mt-1 font-bold text-[#102A43]">{courier.vehicleType} · {courier.plateNumber}</Text><View className="mt-3 self-start"><Pill label={courier.isAvailable ? 'Tersedia menerima tugas' : 'Tidak tersedia'} tone={courier.isAvailable ? 'success' : 'neutral'} /></View></Panel>
-        <Panel><Text className="text-xs leading-5 text-[#627D98]">Perubahan ketersediaan dan data kurir dikelola oleh Admin pada mode demo.</Text></Panel>
+        <Panel><View className="mb-3 h-14 w-14 items-center justify-center rounded-2xl bg-[#EAF3F6]"><Text className="text-xl font-extrabold text-[#176B87]">{courier.name.slice(0, 1)}</Text></View><View className="flex-row items-center justify-between"><Text className="text-lg font-extrabold text-[#102A43]">{courier.name}</Text><Pill label={courier.isVerified === false ? 'Menunggu verifikasi' : 'Terverifikasi'} tone={courier.isVerified === false ? 'warning' : 'success'} /></View><Text className="mt-1 text-sm text-[#627D98]">{courier.email}</Text><Text className="mt-1 text-sm text-[#627D98]">{courier.phone}</Text><Divider /><Text className="text-xs text-[#627D98]">Kendaraan</Text><Text className="mt-1 font-bold text-[#102A43]">{courier.vehicleType} · {courier.plateNumber}</Text><View className="mt-3 self-start"><Pill label={courier.isAvailable ? 'Tersedia menerima tugas' : 'Tidak tersedia'} tone={courier.isAvailable ? 'success' : 'neutral'} /></View><View className="mt-4 gap-2">{courier.isVerified === false ? <AppButton title="Ubah data profil" variant="secondary" onPress={() => openCourierProfileForm(false)} testID="courier-edit-profile" /> : <AppButton title="Ajukan perubahan data ke Admin" variant="secondary" onPress={() => openCourierProfileForm(true)} testID="courier-request-profile-change" />}<AppButton title="Reset password" variant="secondary" onPress={() => router.push('/auth/reset-password')} testID="courier-reset-password" /></View></Panel>
+        {courier.isVerified === true ? <Panel><Text className="text-xs leading-5 text-[#627D98]">Akun kurir ini sudah diverifikasi oleh Admin. Data identitas dan kendaraan tidak dapat diubah langsung. Gunakan formulir pengajuan agar Admin dapat meninjau perubahan.</Text></Panel> : <Panel><Text className="text-xs leading-5 text-[#627D98]">Akun ini belum diverifikasi. Kamu masih dapat mengubah data profil secara langsung sampai Admin menyelesaikan verifikasi.</Text></Panel>}
+        <SectionTitle title="Riwayat pengajuan perubahan" />
+        {state.courierProfileChangeRequests.filter(request => request.courierId === courier.id).length ? state.courierProfileChangeRequests.filter(request => request.courierId === courier.id).map(request => <Panel key={request.id}><View className="flex-row items-center justify-between"><Text className="text-sm font-bold text-[#102A43]">Pengajuan {new Date(request.createdAt).toLocaleDateString('id-ID')}</Text><Pill label={request.status === 'PENDING' ? 'Menunggu Admin' : request.status === 'APPROVED' ? 'Disetujui' : 'Ditolak'} tone={request.status === 'PENDING' ? 'warning' : request.status === 'APPROVED' ? 'success' : 'danger'} /></View><Text className="mt-1 text-xs text-[#627D98]">Alasan: {request.reason}</Text></Panel>) : <Panel><Text className="text-sm text-[#627D98]">Belum ada pengajuan perubahan profil.</Text></Panel>}
         <AppButton title="Keluar" variant="secondary" onPress={logout} testID="courier-logout" />
       </> : null}
       </>}
     </AppScreen></View>
     <BottomNav tabs={tabs} active={tab} onChange={next => { navigateTab(next); setSelectedId(null); setProofPreviewVisible(false); }} />
+    <Modal visible={profileEditVisible} transparent animationType="slide" onRequestClose={() => setProfileEditVisible(false)}><View className="flex-1 justify-end bg-black/40"><View className="max-h-[92%] rounded-t-3xl bg-[#F4F7FA] p-5"><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold text-[#102A43]">Ubah profil sebelum verifikasi</Text><Pressable onPress={() => setProfileEditVisible(false)}><Text className="font-bold text-[#627D98]">Tutup</Text></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}><Field label="Nama lengkap" value={profileName} onChangeText={setProfileName} placeholder="Nama lengkap" /><Field label="Email" value={profileEmail} onChangeText={setProfileEmail} placeholder="nama@email.com" keyboardType="email-address" /><Field label="Nomor telepon" value={profilePhone} onChangeText={setProfilePhone} placeholder="08xxxxxxxxxx" keyboardType="phone-pad" /><ChoiceChips label="Jenis kendaraan" value={profileVehicle} onChange={setProfileVehicle} options={[{ label: 'Motor', value: 'Motor' }, { label: 'Mobil', value: 'Mobil' }, { label: 'Van', value: 'Van' }]} /><Field label="Nomor polisi" value={profilePlate} onChangeText={setProfilePlate} placeholder="Contoh: B 1234 XYZ" /><AppButton title="Simpan profil" onPress={saveUnverifiedCourierProfile} testID="courier-save-profile" /></ScrollView></View></View></Modal>
+    <Modal visible={profileRequestVisible} transparent animationType="slide" onRequestClose={() => setProfileRequestVisible(false)}><View className="flex-1 justify-end bg-black/40"><View className="max-h-[92%] rounded-t-3xl bg-[#F4F7FA] p-5"><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold text-[#102A43]">Ajukan perubahan profil</Text><Pressable onPress={() => setProfileRequestVisible(false)}><Text className="font-bold text-[#627D98]">Tutup</Text></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}><Text className="mb-3 text-xs leading-5 text-[#627D98]">Data saat ini tetap digunakan sampai Admin meninjau dan menyetujui pengajuan.</Text><Field label="Nama baru" value={profileName} onChangeText={setProfileName} placeholder="Nama lengkap" /><Field label="Email baru" value={profileEmail} onChangeText={setProfileEmail} placeholder="nama@email.com" keyboardType="email-address" /><Field label="Nomor telepon baru" value={profilePhone} onChangeText={setProfilePhone} placeholder="08xxxxxxxxxx" keyboardType="phone-pad" /><ChoiceChips label="Jenis kendaraan" value={profileVehicle} onChange={setProfileVehicle} options={[{ label: 'Motor', value: 'Motor' }, { label: 'Mobil', value: 'Mobil' }, { label: 'Van', value: 'Van' }]} /><Field label="Nomor polisi baru" value={profilePlate} onChangeText={setProfilePlate} placeholder="Contoh: B 1234 XYZ" /><Field label="Alasan perubahan" value={profileChangeReason} onChangeText={setProfileChangeReason} placeholder="Jelaskan alasan perubahan data" multiline /><AppButton title="Kirim pengajuan ke Admin" onPress={submitCourierProfileRequest} testID="courier-submit-profile-change" /></ScrollView></View></View></Modal>
     <Modal visible={proofModal} transparent animationType="slide" onRequestClose={() => setProofModal(false)}><View className="flex-1 justify-end bg-black/40"><View className="max-h-[92%] rounded-t-3xl bg-[#F4F7FA] p-5"><View className="mb-4 flex-row items-center justify-between"><Text className="text-lg font-extrabold text-[#102A43]">Bukti pengiriman</Text><Pressable onPress={() => setProofModal(false)}><Text className="font-bold text-[#627D98]">Tutup</Text></Pressable></View>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
         <Text className="mb-3 text-xs leading-5 text-[#627D98]">Ambil satu foto dengan kamera atau pilih beberapa foto sekaligus dari galeri. Maksimal lima foto dapat disimpan. Foto hanya disimpan sebagai URI lokal pada sesi demo; integrasi penyimpanan cloud dilakukan pada tahap backend.</Text>

@@ -1,33 +1,34 @@
-# KirimKita – Dialog, Halaman Preview, Multi Foto Bukti, dan Form Kurir
+# Patch KirimKita — Reset Password, Kurir, dan Expo Router
 
-Tanggal: 17 Desember 2026
+Patch ini dibuat berdasarkan arsip proyek KirimKita yang diterima pada 18 Desember 2026.
 
-## Cara menerapkan
+## File yang diganti
+- `app/auth/reset-password.tsx` — Reset Password tampil sebagai bottom sheet transparan dari bawah, dengan latar halaman profil tetap terlihat.
+- `app/courier/dashboard.tsx` — menambahkan import `ChoiceChips` yang sebelumnya dipakai tetapi belum diimpor, penyebab crash saat membuka akun Kurir.
+- `app/_layout.tsx` — menghapus nama rute folder yang tidak tersedia dan membiarkan Expo Router mendaftarkan rute file secara otomatis.
+- `app.json` — menambahkan `scheme: "kirimkita"` untuk konfigurasi deep link.
 
-1. Buat salinan cadangan folder proyek KirimKita.
-2. Ekstrak isi ZIP patch ini langsung ke root proyek, yaitu folder yang berisi `package.json`.
-3. Pilih **Replace** jika diminta mengganti file.
-4. Patch ini tidak menambahkan dependensi baru dan tidak mengubah `package.json` atau `package-lock.json`.
-5. Jalankan pemeriksaan di PowerShell:
+## Cara memasang
+1. Tutup Metro/Expo yang sedang berjalan.
+2. Ekstrak seluruh isi ZIP ini ke folder utama proyek `C:\Users\User\Documents\KirimKita`.
+3. Pilih **Replace** saat Windows meminta konfirmasi penggantian file.
+4. Buka PowerShell pada folder proyek, lalu jalankan:
 
    ```powershell
-   cd C:\Users\User\Documents\KirimKita
-   npx tsc --noEmit
-   npx expo-doctor
-   npx expo start --clear
+   npx expo start -c
    ```
 
-## Perubahan
+5. Uji login sebagai Kurir dan buka tab Profil. Tekan Reset password, pastikan sheet muncul dari bawah; coba tutup melalui tombol Tutup, area gelap di luar sheet, dan tombol Back Android.
+6. Jalankan pemeriksaan versi paket:
 
-- Semua pesan aplikasi yang sebelumnya menggunakan `Alert.alert` diganti dengan `MessageDialog` kustom. `ConfirmDialog` tetap menggunakan modal kustom. Dialog izin kamera/galeri yang ditampilkan Android tetap dikelola oleh sistem operasi.
-- Logout dari Customer, Admin, dan Kurir sekarang kembali ke halaman awal preview role (`/`). Ini adalah perilaku sementara selama pengembangan; belum menghapus halaman preview.
-- Kurir dapat memilih beberapa foto sekaligus dari galeri atau mengambil foto satu per satu melalui kamera. Maksimal 5 foto per pengiriman. Foto terpilih dapat dihapus sebelum disimpan.
-- Bukti pengiriman menyimpan `photoUris` (array) dan tetap mempertahankan `photoUri` pertama untuk kompatibilitas dengan data mock lama.
-- Customer, Admin, dan Kurir dapat melihat seluruh foto bukti dari detail pengiriman.
-- Nama pengirim tidak lagi terisi otomatis dengan nama Customer. `Contoh: Budi Santoso` hanya menjadi placeholder yang hilang ketika pengguna mulai mengetik.
-- Tombol **Tambah akun kurir** selalu mereset form serta state edit agar data kurir sebelumnya tidak terbawa.
-- README dan handoff implementasi diperbarui dalam bahasa Indonesia.
+   ```powershell
+   npx expo install --check
+   ```
 
-## Catatan
+## Catatan pemeriksaan
+- Pemeriksaan sintaks TypeScript/JSX dan JSON `app.json` lulus di lingkungan pembuatan patch.
+- Pemeriksaan penuh `tsc`, `expo-doctor`, dan bundling Android belum dapat dijalankan di sini karena arsip sumber tidak menyertakan `node_modules` dan lingkungan ini tidak memiliki dependensi proyek KirimKita.
+- Peringatan `ImageBackground is deprecated` tidak dapat ditautkan ke kode `app/` atau `src/` pada arsip yang diperiksa karena tidak ditemukan penggunaan `ImageBackground` di sana. Bila peringatan masih muncul setelah cache dibersihkan, kirim log lengkap terbaru agar sumbernya dapat ditelusuri.
+- `npx expo install --check` akan menunjukkan dua paket yang perlu diselaraskan, jika peringatannya masih berlaku pada instalasi lokal.
 
-Data dan URI foto tetap berada pada state lokal/memori aplikasi. Foto tidak diunggah ke cloud dan data dapat kembali ke mock awal saat aplikasi dimuat ulang. Halaman preview role tetap dipertahankan untuk pengujian selama tahap pengembangan.
+Patch ini tidak mengubah fitur bisnis lain, data mock, dependensi, maupun konfigurasi proyek di luar empat file yang disebutkan.

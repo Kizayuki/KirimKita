@@ -23,6 +23,27 @@ export interface CourierProfile extends User {
   vehicleType: string;
   plateNumber: string;
   isAvailable: boolean;
+  /** False while the courier account is awaiting Admin verification. */
+  isVerified?: boolean;
+}
+
+export interface CourierProfileChangeData {
+  name: string;
+  email: string;
+  phone: string;
+  vehicleType: string;
+  plateNumber: string;
+}
+
+export interface CourierProfileChangeRequest {
+  id: string;
+  courierId: string;
+  courierName: string;
+  requestedData: CourierProfileChangeData;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+  reviewedAt?: string;
 }
 
 export interface City {

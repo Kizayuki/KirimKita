@@ -2,14 +2,15 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../src/store/AppContext';
-import { mockAdmin, mockCustomers, mockCouriers } from '../src/mocks';
 import { AppScreen, AppButton, Panel, palette } from '../src/components/ui';
 
 export default function WelcomeScreen() {
   const router = useRouter();
-  const { dispatch } = useApp();
+  const { state, dispatch } = useApp();
   const openRole = (role: 'customer' | 'admin' | 'courier') => {
-    dispatch({ type: 'SET_CURRENT_USER', payload: role === 'customer' ? mockCustomers[0] : role === 'admin' ? mockAdmin : mockCouriers[0] });
+    const previewUser = role === 'customer' ? state.customers[0] : role === 'admin' ? state.admins[0] : state.couriers[0];
+    if (!previewUser) return;
+    dispatch({ type: 'SET_CURRENT_USER', payload: previewUser });
     dispatch({ type: 'SET_NOTIFICATION', payload: { message: `Berhasil masuk ke mode demo ${role === 'customer' ? 'Customer' : role === 'admin' ? 'Admin' : 'Kurir'}.`, type: 'success' } });
     router.push(role === 'customer' ? '/customer/dashboard' : role === 'admin' ? '/admin/dashboard' : '/courier/dashboard');
   };

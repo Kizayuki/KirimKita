@@ -12,6 +12,7 @@ The application remains one Android-first Expo app with role-specific mobile int
 - Customer shipment history and eligible pre-pickup cancellation with a required reason.
 - Address book create/read/update/delete and default-address selection.
 - Account-deletion request submission.
+- Customer profile editing (name, email, phone), reset-password UI, and a cleared/placeholder-only sender/address creation form.
 
 ### Admin
 - Admin dashboard and operational counts.
@@ -21,6 +22,8 @@ The application remains one Android-first Expo app with role-specific mobile int
 - Courier account create/update/activate/deactivate/delete operations.
 - Account-deletion request approval/rejection.
 - Transaction summary/list.
+- Admin self-profile editing and reset-password UI.
+- Courier account verification and review/approval/rejection of courier profile-change requests.
 
 ### Courier
 - Courier dashboard, active assigned-task list, and a dedicated completed-task history (seed demo data includes one completed task for the primary Joko courier account).
@@ -29,6 +32,8 @@ The application remains one Android-first Expo app with role-specific mobile int
 - Required recipient name and photo for final delivery confirmation.
 - Camera/gallery selection through `expo-image-picker` without forcing the user to crop the image. Up to five proof photos are supported per shipment; the gallery can select multiple photos in one action and camera photos can be added one at a time.
 - Customer, Admin, and Courier shipment detail views can open all saved delivery-proof photos in a full-screen gallery preview.
+- Couriers can edit their own profile before Admin verification. Once verified, the reducer blocks direct courier profile edits; the courier must submit a profile-change request for Admin review.
+- Every role has a reset-password screen. Password changes are kept in in-memory demo state only and do not provide persistent server authentication.
 
 ### Shared
 - Role-aware local app state and reducer actions.
@@ -68,7 +73,7 @@ npx expo start --clear
 ## Important demo limitations
 
 - App state is held in memory and resets when the app is reloaded. No data is persisted between app launches.
-- Login, registration, password recovery, account deletion, tariff management, and shipment operations are local simulations. There is no server-side security or role enforcement yet.
+- Login, registration, password recovery/reset, account deletion, profile-change requests, tariff management, and shipment operations are local simulations. There is no server-side security or role enforcement yet.
 - Courier photos are selected from the device and displayed using a local URI. They are not uploaded to persistent cloud storage; a future backend must store them in Supabase Storage or another approved storage provider.
 - The initial data has sample cities, routes, tariffs, couriers, shipments, and pickup slots. Not all possible city pairs have active tariffs; unsupported routes are blocked by the UI.
 - The UI uses the normal delivery sequence. Exceptional statuses such as failed pickup, failed delivery, and returned-to-sender remain outside the interactive demo because their operational handling needs a final rule from the project specification.

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useApp } from '../../src/store/AppContext';
-import { mockAdmin } from '../../src/mocks';
 import { AppScreen, AppHeader, AppButton, Panel, Field, MessageDialog } from '../../src/components/ui';
 
 export default function LoginScreen() {
@@ -17,9 +16,10 @@ export default function LoginScreen() {
   const login = () => {
     if (!email.trim() || !password.trim()) { showMessage('Data belum lengkap', 'Masukkan email dan password.'); return; }
     const normalized = email.trim().toLowerCase();
-    const account = normalized === mockAdmin.email ? mockAdmin
-      : [...state.customers, ...state.couriers].find(user => user.email.toLowerCase() === normalized);
+    const account = [...state.admins, ...state.customers, ...state.couriers].find(user => user.email.toLowerCase() === normalized);
     if (!account) { showMessage('Akun tidak ditemukan', 'Gunakan akun demo yang tersedia atau daftar sebagai customer.'); return; }
+    const savedDemoPassword = state.demoPasswords[account.id];
+    if (savedDemoPassword && savedDemoPassword !== password) { showMessage('Password tidak sesuai', 'Gunakan password terakhir yang sudah kamu atur untuk akun demo ini.'); return; }
     dispatch({ type: 'SET_CURRENT_USER', payload: account });
     dispatch({ type: 'SET_NOTIFICATION', payload: { message: `Berhasil masuk sebagai ${account.role === 'customer' ? 'Customer' : account.role === 'admin' ? 'Admin' : 'Kurir'}.`, type: 'success' } });
     router.replace(account.role === 'customer' ? '/customer/dashboard' : account.role === 'admin' ? '/admin/dashboard' : '/courier/dashboard');
